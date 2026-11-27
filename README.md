@@ -7,49 +7,72 @@ Technical assessment by Tomás Orza for Sezzle: a phone-style calculator with a 
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    B[Browser] -->|HTTP| T[Traefik]
-    T -->|"/"| W["web (React SPA, nginx)"]
-    T -->|"/api/calculations"| C[Calculation]
-    T -->|"/api/sessions"| S[Session]
-    T -->|"/api/history"| H[History]
-    T -->|"/api/analytics, /api/status, /docs"| A[Analytics]
-    T -.->|"ForwardAuth before calculations and history"| S
-    S --> RS[(redis-sessions)]
-    C -->|"XADD calculations.completed"| RE[("redis-events: Stream, AOF")]
-    RE -->|"consumer group: history"| H
-    RE -->|"consumer group: analytics"| A
-    H --> RH[(redis-history)]
-    A --> PG[(Postgres)]
-```
+Traefik is the single entry point. It routes the web app and API requests and balances traffic across two replicas of each stateless app service. The calculation service publishes completed calculations to a Redis Stream; History and Analytics consume those events independently. Redis stores short-lived sessions and history, while Postgres stores aggregate analytics.
 
-| Service | Does | Stores |
+The overview shows the browser-facing routes and the four Go services. The deployment diagram shows the service replicas and data flow through Redis and Postgres.
+
+![High-level architecture: browser, Traefik, web frontend and Go services](img/architecture-overview.png)
+
+![Deployment architecture: service replicas, Redis streams and stores, and PostgreSQL](img/architecture-deployment.png)
+
+| Service | Responsibility | Data store |
 |---|---|---|
-| Calculation | Parses and evaluates expressions, publishes each success | none |
-| Session | Opens anonymous sessions, authorises requests for the gateway | redis-sessions |
-| History | Keeps and clears each session's recent calculations | redis-history |
-| Analytics | Counts usage, serves totals, system status and API docs | Postgres |
+| Calculation | Parses and evaluates expressions, then publishes each successful calculation | None |
+| Session | Creates anonymous sessions and authorizes protected API requests | `redis-sessions` |
+| History | Stores and clears the current session's recent calculations | `redis-history` |
+| Analytics | Counts usage and serves totals, system status and API docs | PostgreSQL |
 
-The four services and the web app run two replicas each. Services never call each other for a calculation: history and analytics are fed by events, so the result does not wait for them.
+History and Analytics process events separately, so a calculation response does not wait for either service.
 
 ## Setup
 
-Prerequisites: Docker with Compose v2.
+Prerequisite: Docker with Compose v2.
+
+Clone the repository:
 
 ```sh
 git clone https://github.com/sh4dex/microservices-calculator.git
-cd microservices-calculator
-docker compose up -d --build --wait     # or: make up
 ```
 
-Open **http://localhost**. If port 80 is taken: `HTTP_PORT=8088 docker compose up -d --build --wait`, then use `http://localhost:8088`.
+Move into the project directory:
 
-The gateway learns the API routes a few seconds after the containers report healthy; if a first call answers with the web page, a 404 or a 405, wait and repeat it.
+```sh
+cd microservices-calculator
+```
 
-Stop with `docker compose down` (add `-v` to also erase the stored events and counts).
+Build and start the services:
 
-On a small machine, build one image at a time first: `for s in calculation session history analytics web; do docker compose build $s; done`.
+```sh
+docker compose up -d --build --wait
+```
+
+Open **http://localhost**. If port 80 is taken, start on port 8088:
+
+```sh
+HTTP_PORT=8088 docker compose up -d --build --wait
+```
+
+Then open **http://localhost:8088**.
+
+The gateway learns API routes a few seconds after containers report healthy. If an initial call returns the web page, a 404 or a 405, wait briefly and try again.
+
+Stop the services:
+
+```sh
+docker compose down
+```
+
+Stop the services and remove stored events and counts:
+
+```sh
+docker compose down -v
+```
+
+On a small machine, build one image at a time:
+
+```sh
+for s in calculation session history analytics web; do docker compose build "$s"; done
+```
 
 > **Use `localhost`, or put HTTPS in front.** The session cookie is `Secure`. Browsers accept it over plain HTTP only on `localhost`, so opening the app through another host name or IP over HTTP makes every calculation answer "session expired".
 
@@ -79,7 +102,7 @@ Interactive documentation: **http://localhost/docs** (Swagger UI, loaded from un
 | `GET /api/status` | `{status, services}`; 200 even when degraded | |
 | `GET /api/<name>/healthz`, `/api/<name>/openapi.yaml` | liveness and spec; `<name>` is `calculations`, `sessions`, `history` or `analytics` | |
 
-Expressions use `+ - * / ^ √ % ( )`, digits, points and spaces: 1100 characters (room to continue from the longest result) and 32 nested parentheses at most. Results are strings, so no precision is lost, and at most 1000 digits long.
+Expressions use `+ - * / ^ √ % ( )`, digits, points and spaces: 1100 characters and 32 nested parentheses at most. Results are strings, so no precision is lost, and at most 1000 digits long.
 
 ### Examples
 
@@ -87,42 +110,72 @@ Responses below were copied from a running stack (ids and counts will differ).
 
 ```sh
 U=http://localhost
-curl -c jar -X POST $U/api/sessions                    # stores the cookie in ./jar
-calc() { curl -b jar -H 'Content-Type: application/json' -d "$1" $U/api/calculations; }
+```
+
+Create a session and store its cookie:
+
+```sh
+curl -c jar -X POST "$U/api/sessions"
+```
+
+Define a shell helper for calculation requests:
+
+```sh
+calc() { curl -b jar -H 'Content-Type: application/json' -d "$1" "$U/api/calculations"; }
 ```
 
 ```sh
 calc '{"expression":"(5-8)*10"}'
 # 200 {"id":"9784ec09-1d38-45bf-b574-d72851a28917","expression":"(5-8)*10","result":"-30"}
+```
 
+```sh
 calc '{"expression":"50+10%"}'
 # 200 {"id":"0ee86839-b2a0-416d-9aa3-0a8e3092dc80","expression":"50+10%","result":"55"}
+```
 
+```sh
 calc '{"expression":"5**3"}'
 # 400 {"error":{"code":"UNEXPECTED_TOKEN","message":"Unexpected character","position":2},"requestId":"bbeca9a76dec7dd89436afcb37834fb6"}
+```
 
+```sh
 calc '{"expression":5}'
 # 400 {"error":{"code":"INVALID_FIELD","message":"Body has an unknown field or a field of the wrong type"},"requestId":"0de44c30c58d02b27a43398cbf1154b2"}
+```
 
+```sh
 calc '{"expression":"1/(2-2)"}'
 # 422 {"error":{"code":"DIVISION_BY_ZERO","message":"Cannot divide by zero"},"requestId":"14971fa659c6492e8565ff3fbc42ce78"}
+```
 
-curl -H 'Content-Type: application/json' -d '{"expression":"1+1"}' $U/api/calculations
+```sh
+curl -H 'Content-Type: application/json' -d '{"expression":"1+1"}' "$U/api/calculations"
 # 401 {"error":{"code":"SESSION_EXPIRED","message":"Your session has expired"},"requestId":"f530243b3f7d5451fea3c175e564d771"}
+```
 
-curl -b jar $U/api/history
+```sh
+curl -b jar "$U/api/history"
 # 200 {"entries":[{"id":"0ee86839-b2a0-416d-9aa3-0a8e3092dc80","expression":"50+10%","result":"55","at":"2026-11-27T12:02:11.388709616Z"},{"id":"9784ec09-1d38-45bf-b574-d72851a28917","expression":"(5-8)*10","result":"-30","at":"2026-11-27T12:02:11.377726518Z"}]}
+```
 
-curl -i -b jar -X DELETE $U/api/history
+```sh
+curl -i -b jar -X DELETE "$U/api/history"
 # 204
+```
 
-curl $U/api/analytics/summary
+```sh
+curl "$U/api/analytics/summary"
 # 200 {"totalCalculations":3813,"operations":[{"name":"plus","count":3808},{"name":"minus","count":5},{"name":"multiplication","count":2},{"name":"division","count":1},{"name":"negation","count":1},{"name":"percentage","count":1},{"name":"power","count":0},{"name":"sqrt","count":0}]}
+```
 
-curl $U/api/analytics/operations/modulo
+```sh
+curl "$U/api/analytics/operations/modulo"
 # 404 {"error":{"code":"NOT_FOUND","message":"Unknown operator"},"requestId":"f37e0687e4b127d2df6e29f336bf64ed"}
+```
 
-curl $U/api/status
+```sh
+curl "$U/api/status"
 # 200 {"status":"up","services":[{"name":"calculation","status":"up"},{"name":"session","status":"up"},{"name":"history","status":"up"},{"name":"analytics","status":"up"}]}
 ```
 
@@ -154,78 +207,62 @@ Each service listens on `PORT` (default 8080) with `/healthz` (the process serve
 
 Container healthchecks run `server -healthcheck`, which probes `/healthz` (the images have no shell). On SIGTERM a service finishes the requests in flight.
 
-## Technical Decisions
-
-| Topic | Decision and reason |
-|---|---|
-| Go + Gin | Small static binaries, simple concurrency; each service is its own module and deploys alone |
-| Four services, not one per operation | Split by responsibility and data ownership; one service per operator would add network hops and no independence |
-| Traefik over Nginx | Routing, rate limits, auth and load balancing declared as Compose labels, with no config file to reload |
-| Numbers | `shopspring/decimal`, so `0.1+0.2` is `0.3`. Division keeps 20 decimal places, or 20 significant digits below 1. Whole powers are exact; `√` and fractional powers use float64 |
-| Parser | Hand-written recursive descent with precedence climbing into a tree: positions in errors, unary and postfix operators, no `eval` |
-| Limits | 1100 characters, 32 parentheses, 1000-digit results and powers, about 10,000 digits for intermediate values, 1 MB bodies. A 90 s fuzz run of the parser found no panic |
-| Errors | Domain errors carry a code; one table in `libs/httpkit` maps codes to statuses; unknown errors become `INTERNAL` |
-| Sessions | Anonymous, 128-bit random id, `HttpOnly; Secure; SameSite=Strict` cookie without expiry; 30 min sliding TTL. The web app opens one per page load |
-| Auth | Traefik ForwardAuth asks Session `/auth` through an unpublished entrypoint, so the check is load balanced and retried; it overwrites any client `X-Session-ID` |
-| Isolation | Each store shares a private network with its users only. Traefik reads Docker through a socket proxy that allows no changes (it can still read container settings, passwords included) |
-| Events | Redis Stream with one consumer group per reader. Entries are acknowledged after they are stored and reclaimed if a consumer dies |
-| Exact counting | One transaction: record the calculation id (a repeat stops there), add one, upsert the operators in name order. Tested with 1,000 concurrent calculations and 1,000 copies of one |
-| History | A Redis list per session, newest 50; one Lua script both dedupes and appends |
-| CORS | None needed: one origin serves the app and the API |
-| Frontend | Vite + React + TypeScript; all input rules live in a pure reducer; the display is not a text field, so nothing can be pasted into it |
-| Docs | Hand-written `openapi.yaml` per service, served by the service; handler answers are tested against it |
-| Logs | `log/slog` JSON with the request id; no cookies or client addresses. Docker keeps 3 files of 10 MB per container |
-
-### Caching, TTL and limits
-
-| Data | Policy |
-|---|---|
-| `/assets/*` (hashed names) | `public, max-age=31536000, immutable` |
-| The page | `no-cache` |
-| `/api/*` | `no-store`; no result cache, since evaluating is cheaper than a lookup |
-| Session | 30 minutes, restarted by each protected request |
-| History | 50 entries, 30 minutes after the last write or read |
-| Event stream | about 200,000 entries (over an hour at peak), no time limit |
-| Counted ids | 7 days |
-| Counters | kept |
-| Rate limit | 50 requests per second per client on the API, bursts of 100 |
-| Memory | Capped per container: Go services 128 MB, web and socket proxy 64 MB, session and history Redis 256 MB, Traefik and Postgres 512 MB, event Redis 1 GB |
-
-### Availability
-
-Two replicas, restart policies, healthchecks, start-up ordering, graceful shutdown, and a gateway that gives up on an unreachable replica after 500 ms and retries; the Session service is also actively health checked because every protected request depends on it.
-
-| If this is down | Effect |
-|---|---|
-| History or Analytics | Calculations work; their events are processed when they return |
-| redis-events | Calculations work; their events are **lost** |
-| redis-history or Postgres | That service answers 503 |
-| redis-sessions or Session | No calculations |
-| Traefik, or the host | Everything: **single points of failure**, as are both stores' single instances |
-
 ## Assumptions
+
+These assumptions define a practical target for this technical assessment. Real capacity and latency depend on the deployment host and need load testing before production use.
 
 | Topic | Assumption |
 |---|---|
-| Users | About 100 at once |
-| Load | 50 requests per second at peak |
-| Latency | p95 under 100 ms for "=". One sequential run of 500 requests on the development laptop measured p95 15 ms; concurrency was not load tested |
-| Availability | Best effort on a single host |
-| History retention | The session: 30 minutes of inactivity |
-| Analytics retention | Aggregate counts kept; no session, expression or result stored in Postgres |
-| Personal data | None collected. Note that the event stream holds session ids and expressions until about 200,000 newer events push them out |
-| Out of scope | Accounts, authentication of people, HTTPS termination, multi-host deployment |
+| Users | A web calculator for anyone who can reach the service. The API also allows a mobile client later. No personal account is needed. |
+| Usage | Up to 1,000 daily users initially, with a possible growth target of 100,000 daily users if the deployment is scaled and measured accordingly. |
+| Peak traffic | Design target of up to 500 API requests per second across the deployment; this is an estimate, not a measured capacity claim. |
+| Latency | Aim for 200–300 ms or less for typical end-to-end requests under expected load. Measure p95 and p99 in the target environment. |
+| Availability | The app should be available most of the time. A single-host Compose deployment is best effort; a restart may cause roughly 1–2 minutes of downtime. |
+| Read/write mix | Reads (history and analytics queries) are expected to outnumber writes, but no fixed ratio is assumed until usage is measured. |
+| History | A session is anonymous and temporary. Its history expires after 30 minutes of inactivity and is cleared when the user starts a new page session. |
+| Analytics | Store aggregate operation counts only; do not persist user identity, expressions or results in Postgres. |
 
-## Known limitations
+## Availability
 
-- An event that cannot be published (redis-events down) is not retried: history and counts miss it.
-- A consumer further behind than about 200,000 events loses the oldest.
-- Two tabs share one cookie: opening a second tab moves both to the new session.
-- Very small numbers can be refused as too large, for example `(1/3)^60` (the 1000-digit limit counts decimal places) or `√(0.1^400)` (roots and fractional powers cannot work below about 2.2e−308).
-- `/api/status` asks one replica of each service per check.
-- The API documentation lists health paths as the service serves them (`/healthz`), not their gateway paths.
+The deployment uses two replicas for each app service, health checks, restart policies, startup ordering, graceful shutdown and Traefik load balancing. The gateway stops sending traffic to an unreachable replica after 500 ms and retries. Session is actively health checked because protected requests depend on it.
 
-## Testing
+| If this is down | Effect |
+|---|---|
+| History or Analytics | Calculations work; their events are processed when the service returns, while retained events remain available. |
+| `redis-events` | Calculations work, but events published during the outage are lost. |
+| `redis-history` or Postgres | The corresponding service answers 503. |
+| `redis-sessions` or Session | New and existing protected calculations cannot be authorized. |
+| Traefik or the host | The whole application is unavailable. Traefik and the single instances of each store are single points of failure. |
+
+## Technical Decisions
+
+These notes explain the current choices and can be expanded with implementation details later.
+
+- **Go and Gin:** Go is well suited to handling HTTP requests and concurrent connections, which are central to this application. Gin provides a lightweight HTTP framework. The project is intentionally small, so Gin is enough without adding a larger framework. Go was also recommended for the assessment.
+- **REST API:** REST is a clear fit for this simple calculator. The browser can call it directly, and another client such as a phone app could use the same endpoints.
+- **Four domain services:** I considered creating a microservice for each arithmetic operation, but that would add network calls and make a simple backend harder to operate and scale. The current split by responsibility keeps calculation, session, history and analytics concerns separate. If scientific or algebraic features are added later, the calculation domain can be extended or a new domain service can be introduced where it provides a real boundary.
+- **Anonymous sessions:** A calculator should be as easy to use as a phone calculator. Requiring an account to perform basic arithmetic would add friction without helping the core use case. The session service gives each browser session temporary history without traditional user management. If accounts become necessary, the session flow can be extended with login and identity.
+- **Redis for sessions and history:** Neither requires durable personal data. Redis keeps the temporary session state and calculation history, with a 30-minute sliding TTL so inactive sessions expire and storage is reclaimed. History is also capped at 50 entries. This matches the expected behavior: history is available while using the calculator and does not become a permanent user record.
+- **PostgreSQL for analytics:** Postgres stores a small set of aggregate metrics, such as total calculations and counts by operator. These metrics can show which features are used and inform future calculator capabilities. The database is not needed to calculate expressions, and protecting anonymous aggregate counts with a user login or JWT is outside this assessment's scope. This keeps the basic calculator simple; authentication can be added if the analytics data later requires it.
+- **Events for analytics and history:** The calculation service publishes successful calculations to a Redis Stream. History and Analytics consume the events independently, so the calculation request does not need to wait for downstream writes. The current design is intentionally modest; an outbox or more durable messaging system may be appropriate if losing events during a Redis outage becomes unacceptable.
+- **Traefik, Docker and Compose:** Docker Compose runs the services together for a repeatable local setup. Traefik provides the API gateway, route rules and load balancing as part of that stack. Nginx could also serve as a gateway, but Traefik keeps routing and service discovery alongside the Compose configuration. Each data store is isolated on a private network with only its dependent services. Traefik reads Docker metadata through a read-only socket proxy.
+- **React and TypeScript:** The frontend uses React and TypeScript as required by the assessment and serves the calculator as a web application.
+- **Decimal arithmetic and parser:** `shopspring/decimal` avoids common floating-point surprises such as `0.1 + 0.2`. Division keeps 20 decimal places, or 20 significant digits below 1. Whole powers are exact; `√` and fractional powers use float64. A handwritten parser provides operator precedence and useful error positions without using `eval`.
+- **Caching and TTL:** The API does not cache calculation results because evaluating a short expression is cheaper than looking up a cached response. API responses use `no-store`; hashed static assets can be cached for a year. Session and history TTLs are 30 minutes and slide forward with activity. The event stream is capped at about 200,000 entries, while deduplication ids are retained for 7 days. Memory is capped per container: Go services at 128 MB, web and socket proxy at 64 MB, session and history Redis at 256 MB, Traefik and Postgres at 512 MB, and event Redis at 1 GB.
+- **Monitoring and redundancy:** The two app replicas, health endpoints and JSON logs provide basic resilience and visibility for this assessment. Docker retains up to three 10 MB log files per container. The single host, Traefik instance and single instances of Redis and Postgres remain failure points. Production uptime would need monitored deployment infrastructure and redundant gateway and data stores.
+
+## Repository
+
+| Path | Contents |
+|---|---|
+| `libs/httpkit/` | Shared errors, router, decoding, health and server code |
+| `services/<name>/` | Each service's server, domain, service, store, consumer, HTTP handlers and OpenAPI spec |
+| `services/Dockerfile` | Shared image build for any Go service |
+| `web/` | React app, calculator rules, API client, components and hooks |
+| `compose.yaml` | Full local stack and routing configuration |
+| `scripts/smoke.sh` | End-to-end checks against a running stack |
+
+### Testing
 
 Needs Go 1.26, Node 24 and Docker (store tests start real Redis and Postgres containers).
 
@@ -239,27 +276,11 @@ Needs Go 1.26, Node 24 and Docker (store tests start real Redis and Postgres con
 
 Stories were built test first. CI runs lint, tests with coverage and the smoke script on pushes to `main` and on pull requests.
 
-## Repository
+### Known limitations
 
-```
-libs/httpkit/        errors, router, decoding, health, server (shared by the services)
-services/<name>/     cmd/server, internal/{domain,service,store,consumer,http}, openapi.yaml
-services/Dockerfile  builds any Go service (SERVICE build argument)
-web/                 React app: calculator/ (pure rules), api/, components/, hooks/
-compose.yaml         the whole system, routing included
-scripts/smoke.sh     end-to-end checks
-```
-
-## Out of scope / Upgrades
-
-| Left out | Why, and when to add it |
-|---|---|
-| Statistics and Algebra modules | Not required; the parser and operator table are the extension point |
-| Prometheus and Grafana | JSON logs and health endpoints suffice here; add for real traffic |
-| Kubernetes | One host is assumed |
-| Redis Sentinel, Postgres replica | Remove the store single points of failure when uptime matters |
-| Outbox for events | Needed if losing an event during a redis-events outage is unacceptable |
-| Schema migration tool | One repeatable SQL file; adopt one when the schema changes |
-| Contract tests between services (Pact) | Services share only the event format |
-| Browser end-to-end tests | Component tests and the smoke script cover the flows; add Playwright if the UI grows |
-| Sharded counters | One counter row serialises writes, which is ample at this load |
+- An event that cannot be published (when `redis-events` is down) is not retried; history and counts may miss it.
+- A consumer that falls behind by more than about 200,000 events loses the oldest retained events.
+- Two tabs share one cookie: opening a second tab moves both to the new session.
+- Very small numbers can be refused as too large, for example `(1/3)^60` (the 1000-digit limit counts decimal places) or `√(0.1^400)` (roots and fractional powers cannot work below about 2.2e−308).
+- `/api/status` asks one replica of each service per check.
+- The API documentation lists health paths as the service serves them (`/healthz`), not their gateway paths.

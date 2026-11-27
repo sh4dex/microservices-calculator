@@ -1,41 +1,64 @@
 import type { CalcKey, Digit, Operator } from './keys'
 
 export const MAX_DIGITS = 16
+export const MAX_DEPTH = 32
 
 export interface CalcState {
   /** The expression being typed, as shown. Empty until the first key. */
   entry: string
+  /** Where a "(" and its sign came from one key press, so one delete removes both. */
+  pairs: number[]
 }
 
-export const initialState: CalcState = { entry: '' }
+export const initialState: CalcState = { entry: '', pairs: [] }
 
 // A sign belongs to the number that follows: it opens the expression or a parenthesis.
 const SIGN = /(?<=^|\()[+−]$/
 const OPERATOR = /[+−×÷]$/
+// What a ")" may follow, and what a "(" may not.
+const OPERAND_END = /[0-9.)]$/
 
-export function reducer({ entry }: CalcState, key: CalcKey): CalcState {
+export const openCount = (entry: string) =>
+  entry.split('(').length - entry.split(')').length
+
+export function reducer(state: CalcState, key: CalcKey): CalcState {
+  if (key === 'clear') return initialState
+  const entry = next(state, key)
+  // A pair lasts as long as its "(" still carries a sign.
+  const pairs = state.pairs.filter((at) => /^\([+−]/.test(entry.slice(at)))
+  // "(−" appended to an operator is the only way one key adds two characters like this.
+  if (key === '−' && entry === `${state.entry}(−`) pairs.push(state.entry.length)
+  return { entry, pairs }
+}
+
+function next({ entry, pairs }: CalcState, key: Exclude<CalcKey, 'clear'>) {
   switch (key) {
-    case 'clear':
-      return initialState
     case 'delete':
-      // "(−" came from one key press, so it goes as one.
-      return { entry: entry.replace(/(\([+−]|.)$/, '') }
+      return entry.slice(0, pairs.includes(entry.length - 2) ? -2 : -1)
+    case '(':
+      return canOpen(entry) ? `${entry}(` : entry
+    case ')':
+      if (openCount(entry) === 0 || !OPERAND_END.test(entry)) return entry
+      return `${withoutTrailingPoint(entry)})`
     case '−':
-      return { entry: minus(entry) }
+      return minus(entry)
     case '+':
     case '×':
     case '÷':
-      return { entry: operator(entry, key) }
+      return operator(entry, key)
     default:
-      return { entry: numberKey(entry, key) }
+      return numberKey(entry, key)
   }
 }
+
+const canOpen = (entry: string) =>
+  !OPERAND_END.test(entry) && openCount(entry) < MAX_DEPTH
 
 function minus(entry: string) {
   if (SIGN.test(entry)) return entry.replace(SIGN, '−')
   if (entry === '' || entry.endsWith('(')) return `${entry}−`
   // A negative number after an operator gets its own parenthesis.
-  if (OPERATOR.test(entry)) return `${entry}(−`
+  if (OPERATOR.test(entry)) return openCount(entry) < MAX_DEPTH ? `${entry}(−` : entry
   return `${withoutTrailingPoint(entry)}−`
 }
 
@@ -49,6 +72,8 @@ function operator(entry: string, key: Exclude<Operator, '−'>) {
 }
 
 function numberKey(entry: string, key: Digit | '.') {
+  // No implicit multiplication.
+  if (entry.endsWith(')')) return entry
   const number = /[0-9.]*$/.exec(entry)![0]
   if (key === '.') {
     if (number.includes('.')) return entry

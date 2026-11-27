@@ -76,7 +76,44 @@ describe('Calculator', () => {
 
       for (const name of ['5', 'Multiply', 'Subtract', '3']) await user.click(button(name))
 
-      expect(display()).toBe('5×(−3')
+      expect(display()).toBe('5×(−3)')
+    })
+  })
+
+  describe('parentheses', () => {
+    it('enters them with the buttons', async () => {
+      const { user, display } = setup()
+
+      for (const name of ['Open parenthesis', '5', 'Close parenthesis']) {
+        await user.click(button(name))
+      }
+
+      expect(display()).toBe('(5)')
+    })
+
+    it('shows the missing closing ones faded', async () => {
+      const { user, display } = setup()
+
+      await user.keyboard('((5')
+
+      expect(display()).toBe('((5))')
+      expect(document.querySelector('.pending')?.textContent).toBe('))')
+    })
+
+    it('tells assistive technology how many are open', async () => {
+      const { user } = setup()
+
+      await user.keyboard('((5')
+
+      expect(button('Close parenthesis').getAttribute('aria-description')).toBe('2 open')
+    })
+
+    it('shows nothing faded when all are closed', async () => {
+      const { user } = setup()
+
+      await user.keyboard('(5)')
+
+      expect(document.querySelector('.pending')).toBeNull()
     })
   })
 
@@ -110,7 +147,7 @@ describe('Calculator', () => {
     it.each([
       ['12.,03', '12.03'],
       ['05', '5'],
-      ['5x-3', '5×(−3'],
+      ['5x-3', '5×(−3)'],
     ])('shows %j as %j', async (typed, shown) => {
       const { user, display } = setup()
 

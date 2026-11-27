@@ -54,8 +54,10 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - Right after a sign (`(−` or a leading `−`): `+` replaces the sign; `×` and `÷` delete it; `−` does not stack.
 - `+`, `×`, `÷` at the start are ignored. A typed `0` counts as a number (`0+`).
 - One point and at most 16 digits per number; `.` without a number gives `0.`; no leading zeros.
-- `⌫`/Backspace removes one character, but a trailing `(−` or `(+` goes as one. `AC`/Esc clears.
-- Not built: `=` (an incomplete expression must show an error), clearing an error with any key (S8), typed parentheses (S7 must revisit the `(−` delete rule), `%`.
+- `(` is blocked after a digit, `.` or `)`; `)` needs an open parenthesis and follows a digit, `.` or `)`. Digits and `.` are ignored after `)`. At most 32 open (a negative number beyond that is ignored).
+- Missing `)` are shown faded after the expression; they are not part of the state.
+- `⌫`/Backspace undoes one key press: a `(−` added by a single minus goes as one (the reducer records it in `pairs`). `AC`/Esc clears.
+- Not built: `=` (an incomplete expression must show an error), clearing an error with any key (S8), auto-closing on `=` (S12), `%`.
 
 ## Status
 | Story | State |
@@ -64,4 +66,5 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S4 enter a number | Pushed, #5 closed |
 | S5 operators | Pushed, #6 closed |
 | S6 Backspace, AC, Esc | Pushed, #7 closed |
-| S7 parentheses | In progress |
+| S7 parentheses | Pushed, #8 closed |
+| S8 `=` and incomplete operation | In progress |

@@ -84,6 +84,9 @@ Every successful calculation is appended to the Redis stream `calculations.compl
 
 `DELETE /api/history` → 204, also when empty; the panel's "Clear history" button needs no confirmation and keeps the list if it fails.
 
+## Analytics
+Postgres tables (created at startup from `services/analytics/migrations/001_init.sql`, under an advisory lock): `calculations` (one row), `operations` (name, count), `processed_calculations` (id, created_at). One transaction per calculation: claim the id, add 1, upsert the operators sorted by name. A repeated id counts nothing. No expression, result or session is stored. `service.ErrInvalid` marks what can never be recorded.
+
 ## Status
 | Story | State |
 |---|---|
@@ -105,4 +108,5 @@ Every successful calculation is appended to the Redis stream `calculations.compl
 | S18 publish calculation events | Pushed, #19 closed |
 | S19 session history | Pushed, #20 closed |
 | S20 clear history | Pushed, #21 closed |
-| S21 exact analytics counting | In progress |
+| S21 exact analytics counting | Pushed, #22 closed |
+| S22 analytics consumer | In progress |

@@ -26,11 +26,11 @@ func TestNewApp(t *testing.T) {
 			"is not ready": {"/readyz", 503},
 		} {
 			t.Run(name, func(t *testing.T) {
-				app, closeApp, err := newApp("postgres://u:p@127.0.0.1:1/db", quiet)
+				app, pool, err := newApp("postgres://u:p@127.0.0.1:1/db", quiet)
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer closeApp()
+				defer pool.Close()
 
 				res := get(app, tc.path)
 

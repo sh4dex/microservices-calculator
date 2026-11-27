@@ -23,7 +23,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 ## Commands
 | Command | Does |
 |---|---|
-| `make test` | Go tests with `-race` in every module, then Vitest |
+| `make test` | Go tests with `-race` in every module, then Vitest. Session store tests need Docker (testcontainers) |
 | `make lint` | gofmt, go vet, ESLint, tsc |
 | `HTTP_PORT=18080 make smoke` | Builds and starts the stack, checks health, routes and replica failover; leaves it running |
 | `docker compose down` | Stops the stack |
@@ -41,7 +41,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 
 ## Layout
 - `libs/httpkit`: error envelope and code-to-status table, router (request ID, JSON log, recovery), strict JSON decoding, `/healthz` and `/readyz`, server timeouts, shutdown, `-healthcheck`.
-- `services/{calculation,session,history,analytics}`: `cmd/server` wires each service. Calculation has `internal/{domain,service,http}`; other `internal/` packages are still empty.
+- `services/{calculation,session,history,analytics}`: `cmd/server` wires each service. Calculation has `internal/{domain,service,http}`, session `internal/{http,service,store}` (Redis); other `internal/` packages are still empty.
 - `web/src`: `calculator/` pure key mapping, reducer and serializer, `api/`, `hooks/useKeyboard`, `components/`.
 - `compose.yaml`: Traefik routing is in labels; health routers need a higher priority than path-prefix routers.
 
@@ -69,9 +69,11 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - `%` follows a number or `)`; after it only operators and `)` apply. After a result, `^` and `%` continue it and `√` starts anew.
 
 ## API
-`POST /api/calculations {"expression"}` → 200 `{id,expression,result}` (result is a string). 256 characters at most. Accepts `+ - * / ^ √ % ( )` and spaces; division keeps 20 decimal places. Errors: `INCOMPLETE_EXPRESSION`, `UNEXPECTED_TOKEN`, `UNBALANCED_PARENS`, `NESTING_TOO_DEEP` (more than 32 parentheses) (400, with position except incomplete), `INVALID_FIELD` (400), `DIVISION_BY_ZERO`, `NEGATIVE_SQRT`, `UNDEFINED_RESULT`, `RESULT_TOO_LARGE` (422).
+`POST /api/calculations {"expression"}` → 200 `{id,expression,result}` (result is a string). 256 characters at most. Accepts `+ - * / ^ √ % ( )` and spaces; division keeps 20 decimal places, or 20 significant digits when the quotient is below 1. Errors: `INCOMPLETE_EXPRESSION`, `UNEXPECTED_TOKEN`, `UNBALANCED_PARENS`, `NESTING_TOO_DEEP` (more than 32 parentheses) (400, with position except incomplete), `INVALID_FIELD` (400), `DIVISION_BY_ZERO`, `NEGATIVE_SQRT`, `UNDEFINED_RESULT`, `RESULT_TOO_LARGE` (422).
 - `^` is right associative and binds before a sign (`-2^2` = -4). Whole powers are exact; results and single powers are limited to 1000 digits; fractional powers and `√` use float64.
 - A bare `b%` right of `+`/`-` is that share of the left side; parenthesised, signed or elsewhere it is b/100.
+
+`POST /api/sessions` (no body) → 201, empty body, cookie `session` (32 hex characters; `HttpOnly; Secure; SameSite=Strict; Path=/`, no Max-Age or Expires). Stored in Redis as `session:{id}` for 30 minutes. Redis down or silent for 2 s: 503 `DEPENDENCY_UNAVAILABLE`. The web app asks once per page load and ignores a failure.
 
 ## Status
 | Story | State |
@@ -89,4 +91,4 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S13 continue from a result, recover | Pushed, #14 closed |
 | S14 power, square root, percent | Pushed, #15 closed |
 | S15 limits and formatting | Pushed; live check pending, #16 open |
-| S16 anonymous session | In progress |
+| S16 anonymous session | Implemented, uncommitted, awaiting review, #17 open |

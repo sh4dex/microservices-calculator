@@ -11,10 +11,17 @@ const divisionByZero = () =>
     status: 422,
   })
 
-/** Replaces fetch until the end of the test. */
-const stubFetch = (fetch = vi.fn()) => {
-  vi.stubGlobal('fetch', fetch)
-  return fetch
+/**
+ * Replaces fetch until the end of the test. The returned mock sees only calculation
+ * requests; the session the app opens on load is answered apart.
+ */
+const stubFetch = (calculations = vi.fn()) => {
+  vi.stubGlobal('fetch', (url: string, options: RequestInit) =>
+    url === '/api/sessions'
+      ? Promise.resolve(new Response(null, { status: 201 }))
+      : calculations(url, options),
+  )
+  return calculations
 }
 
 describe('Calculator evaluation', () => {

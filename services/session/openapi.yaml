@@ -3,6 +3,23 @@ info:
   title: Session Service API
   version: 0.1.0
 paths:
+  /api/sessions:
+    post:
+      summary: Open an anonymous session
+      responses:
+        "201":
+          description: Session created, kept for 30 minutes. No body.
+          headers:
+            Set-Cookie:
+              description: The session id (32 hex characters). No Max-Age and no Expires.
+              schema:
+                type: string
+                example: session=0123456789abcdef0123456789abcdef; Path=/; HttpOnly; Secure; SameSite=Strict
+        "503":
+          description: The session could not be stored (DEPENDENCY_UNAVAILABLE)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /healthz:
     get:
       summary: Liveness

@@ -50,6 +50,27 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/status:
+    get:
+      summary: Which services are ready
+      responses:
+        "200":
+          description: Asked together, one second each. 200 also when something is down.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, services]
+                properties:
+                  status: { type: string, enum: [up, degraded] }
+                  services:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, status]
+                      properties:
+                        name: { type: string }
+                        status: { type: string, enum: [up, down] }
   /healthz:
     get:
       summary: Liveness

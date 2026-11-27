@@ -23,9 +23,10 @@ echo "ok: every container is healthy"
 new_session() { curl -s -m 3 -i -X POST "$base/api/sessions" | sed -nE 's/^[Ss]et-[Cc]ookie: (session=[0-9a-f]+).*/\1/p'; }
 calculate() { curl -s -m 3 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' "$@" -d '{"expression":"1+1"}' "$base/api/calculations" || true; }
 
-pages="/ /api/calculations/healthz /api/sessions/healthz /api/history/healthz /api/analytics/healthz"
+pages="/ /docs /api/status /api/calculations/healthz /api/sessions/healthz /api/history/healthz /api/analytics/healthz"
+for name in calculations sessions history analytics; do pages+=" /api/$name/openapi.yaml"; done
 # A JSON 404 proves the path reaches a Go service and not the web app.
-unknown="/api/sessions/nope /api/analytics/nope /api/status /docs"
+unknown="/api/sessions/nope /api/analytics/nope"
 unrouted() {
   for path in $pages; do [[ $(status "$path") == 200 ]] || { echo "$path"; return; }; done
   for path in /api/history /api/calculations; do [[ $(status "$path") == 401 ]] || { echo "$path"; return; }; done
@@ -107,6 +108,15 @@ for attempt in $(seq 20); do
 done
 [[ $(status /api/analytics/operations/modulo) == 404 ]] || fail "an unknown operator was found"
 echo "ok: analytics answers the exact totals"
+
+report() { curl -s -m 3 "$base/api/status"; }
+awaits_status() { for _ in $(seq 20); do grep -q "$1" <<<"$(report)" && return; read -rt 1 <> <(:) || true; done; fail "status is $(report), want $1"; }
+awaits_status '^{"status":"up"'
+docker compose stop redis-history >/dev/null 2>&1
+awaits_status '"name":"history","status":"down"'
+docker compose start redis-history >/dev/null 2>&1
+awaits_status '^{"status":"up"'
+echo "ok: the status names a service whose store is down, and its recovery"
 
 stopped=""
 trap '[[ -z $stopped ]] || docker start "$stopped" >/dev/null' EXIT

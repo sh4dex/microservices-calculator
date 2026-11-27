@@ -90,6 +90,8 @@ Postgres tables (created at startup from `services/analytics/migrations/001_init
 
 `GET /api/analytics/summary` → `{totalCalculations, operations:[{name,count}]}` with all eight, most used first, ties by name. `GET /api/analytics/operations/{name}` → `{name,count}`; unknown name 404. Public (no session); database down 503.
 
+`GET /api/status` → `{status: up|degraded, services:[{name,status}]}`, always 200, 1 s per check (`STATUS_TARGETS`). Swagger UI at `/docs` (assets from unpkg, pinned with SRI) loads `/api/<name>/openapi.yaml`; each service serves its own embedded spec. Handler answers are checked against the specs (`libs/httpkit/spectest`).
+
 ## Status
 | Story | State |
 |---|---|
@@ -114,4 +116,5 @@ Postgres tables (created at startup from `services/analytics/migrations/001_init
 | S21 exact analytics counting | Pushed, #22 closed |
 | S22 analytics consumer | Pushed, #23 closed |
 | S23 analytics queries | Pushed, #24 closed |
-| S24 API docs and status | In progress |
+| S24 API docs and status | Pushed, #25 closed |
+| S25 gateway hardening | In progress |

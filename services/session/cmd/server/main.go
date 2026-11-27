@@ -9,6 +9,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 	"github.com/sh4dex/microservices-calculator/libs/httpkit"
+	spec "github.com/sh4dex/microservices-calculator/services/session"
 	api "github.com/sh4dex/microservices-calculator/services/session/internal/http"
 	"github.com/sh4dex/microservices-calculator/services/session/internal/service"
 	"github.com/sh4dex/microservices-calculator/services/session/internal/store"
@@ -38,6 +39,7 @@ func newApp(redisURL string, logger *slog.Logger) (http.Handler, func(), error) 
 
 	router := httpkit.NewRouter(logger)
 	httpkit.RegisterHealth(router, func(ctx context.Context) error { return client.Ping(ctx).Err() })
+	httpkit.RegisterSpec(router, spec.OpenAPI)
 	api.Register(router, service.New(store.NewRedis(client)))
 	return router, func() { _ = client.Close() }, nil
 }

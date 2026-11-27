@@ -80,3 +80,11 @@ func TestNewApp(t *testing.T) {
 		}
 	})
 }
+
+func TestServesItsSpec(t *testing.T) {
+	res := call(t, "redis://127.0.0.1:1", http.MethodGet, "/openapi.yaml", "")
+
+	if res.Code != 200 || !strings.Contains(res.Body.String(), "title: Calculation Service API") {
+		t.Errorf("got %d %s", res.Code, res.Body)
+	}
+}

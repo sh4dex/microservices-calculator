@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -57,4 +58,18 @@ func TestNewApp(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestServesItsSpec(t *testing.T) {
+	app, _, closeApp, err := newApp("redis://127.0.0.1:1", "redis://127.0.0.1:1", quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeApp()
+
+	res := get(app, "/openapi.yaml")
+
+	if res.Code != 200 || !strings.Contains(res.Body.String(), "title: History Service API") {
+		t.Errorf("got %d %s", res.Code, res.Body)
+	}
 }

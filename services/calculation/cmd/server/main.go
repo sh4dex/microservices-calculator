@@ -8,6 +8,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 	"github.com/sh4dex/microservices-calculator/libs/httpkit"
+	spec "github.com/sh4dex/microservices-calculator/services/calculation"
 	"github.com/sh4dex/microservices-calculator/services/calculation/internal/events"
 	api "github.com/sh4dex/microservices-calculator/services/calculation/internal/http"
 	"github.com/sh4dex/microservices-calculator/services/calculation/internal/service"
@@ -38,6 +39,7 @@ func newApp(redisURL string, logger *slog.Logger) (http.Handler, func(), error) 
 	router := httpkit.NewRouter(logger)
 	// Nothing to check: calculating keeps working while the event store is down.
 	httpkit.RegisterHealth(router, nil)
+	httpkit.RegisterSpec(router, spec.OpenAPI)
 	api.Register(router, service.New(events.NewRedis(client), logger))
 	return router, func() { _ = client.Close() }, nil
 }

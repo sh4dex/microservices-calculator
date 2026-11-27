@@ -75,6 +75,12 @@ services:
       - traefik.http.routers.calculation-health.middlewares=retry,calculation-health
       - traefik.http.middlewares.calculation-health.replacepath.path=/healthz
       - traefik.http.routers.calculation-health.service=calculation
+      - traefik.http.routers.calculation-spec.rule=Path(`/api/calculations/openapi.yaml`)
+      - traefik.http.routers.calculation-spec.entrypoints=web
+      - traefik.http.routers.calculation-spec.priority=1000
+      - traefik.http.routers.calculation-spec.middlewares=retry,calculation-spec
+      - traefik.http.middlewares.calculation-spec.replacepath.path=/openapi.yaml
+      - traefik.http.routers.calculation-spec.service=calculation
     networks: [edge, backend]
 
   session:
@@ -108,6 +114,12 @@ services:
       - traefik.http.routers.session-health.middlewares=retry,session-health
       - traefik.http.middlewares.session-health.replacepath.path=/healthz
       - traefik.http.routers.session-health.service=session
+      - traefik.http.routers.session-spec.rule=Path(`/api/sessions/openapi.yaml`)
+      - traefik.http.routers.session-spec.entrypoints=web
+      - traefik.http.routers.session-spec.priority=1000
+      - traefik.http.routers.session-spec.middlewares=retry,session-spec
+      - traefik.http.middlewares.session-spec.replacepath.path=/openapi.yaml
+      - traefik.http.routers.session-spec.service=session
     networks: [edge, backend]
 
   history:
@@ -135,6 +147,12 @@ services:
       - traefik.http.routers.history-health.middlewares=retry,history-health
       - traefik.http.middlewares.history-health.replacepath.path=/healthz
       - traefik.http.routers.history-health.service=history
+      - traefik.http.routers.history-spec.rule=Path(`/api/history/openapi.yaml`)
+      - traefik.http.routers.history-spec.entrypoints=web
+      - traefik.http.routers.history-spec.priority=1000
+      - traefik.http.routers.history-spec.middlewares=retry,history-spec
+      - traefik.http.middlewares.history-spec.replacepath.path=/openapi.yaml
+      - traefik.http.routers.history-spec.service=history
     networks: [edge, backend]
 
   analytics:
@@ -149,6 +167,8 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-calculator}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-analytics}?sslmode=disable
       # Calculation events; totals can be read without it, so nothing waits for it.
       EVENTS_REDIS_URL: redis://redis-events:6379
+      # What /api/status asks; each name reaches one of that service's replicas.
+      STATUS_TARGETS: calculation=http://calculation:8080,session=http://session:8080,history=http://history:8080,analytics=http://localhost:8080
     labels:
       - traefik.enable=true
       - traefik.http.routers.analytics.rule=PathPrefix(`/api/analytics`) || PathPrefix(`/api/status`) || PathPrefix(`/docs`)
@@ -162,6 +182,12 @@ services:
       - traefik.http.routers.analytics-health.middlewares=retry,analytics-health
       - traefik.http.middlewares.analytics-health.replacepath.path=/healthz
       - traefik.http.routers.analytics-health.service=analytics
+      - traefik.http.routers.analytics-spec.rule=Path(`/api/analytics/openapi.yaml`)
+      - traefik.http.routers.analytics-spec.entrypoints=web
+      - traefik.http.routers.analytics-spec.priority=1000
+      - traefik.http.routers.analytics-spec.middlewares=retry,analytics-spec
+      - traefik.http.middlewares.analytics-spec.replacepath.path=/openapi.yaml
+      - traefik.http.routers.analytics-spec.service=analytics
     networks: [edge, backend]
 
   web:

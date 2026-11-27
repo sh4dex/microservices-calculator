@@ -5,8 +5,11 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
+
+const targets = "analytics=http://127.0.0.1:1"
 
 var quiet = slog.New(slog.NewJSONHandler(io.Discard, nil))
 
@@ -26,7 +29,7 @@ func TestNewApp(t *testing.T) {
 			"is not ready": {"/readyz", 503},
 		} {
 			t.Run(name, func(t *testing.T) {
-				app, err := newApp("postgres://u:p@127.0.0.1:1/db", "redis://127.0.0.1:1", quiet)
+				app, err := newApp("postgres://u:p@127.0.0.1:1/db", "redis://127.0.0.1:1", targets, quiet)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -41,6 +44,12 @@ func TestNewApp(t *testing.T) {
 		}
 	})
 
+	t.Run("rejects a missing or invalid STATUS_TARGETS", func(t *testing.T) {
+		if _, err := newApp("postgres://u:p@127.0.0.1:1/db", "redis://127.0.0.1:1", "", quiet); err == nil {
+			t.Error("accepted")
+		}
+	})
+
 	t.Run("rejects a missing or invalid URL", func(t *testing.T) {
 		for name, url := range map[string]string{
 			"missing":      "",
@@ -48,8 +57,8 @@ func TestNewApp(t *testing.T) {
 			"not a URL":    "::not a url",
 		} {
 			t.Run(name, func(t *testing.T) {
-				_, databaseErr := newApp(url, "redis://127.0.0.1:1", quiet)
-				_, eventsErr := newApp("postgres://u:p@127.0.0.1:1/db", url, quiet)
+				_, databaseErr := newApp(url, "redis://127.0.0.1:1", targets, quiet)
+				_, eventsErr := newApp("postgres://u:p@127.0.0.1:1/db", url, targets, quiet)
 
 				if databaseErr == nil || eventsErr == nil {
 					t.Errorf("newApp(%q) accepted: %v, %v", url, databaseErr, eventsErr)
@@ -57,4 +66,18 @@ func TestNewApp(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestServesItsSpec(t *testing.T) {
+	app, err := newApp("postgres://u:p@127.0.0.1:1/db", "redis://127.0.0.1:1", targets, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.close()
+
+	res := get(app.handler, "/openapi.yaml")
+
+	if res.Code != 200 || !strings.Contains(res.Body.String(), "title: Analytics Service API") {
+		t.Errorf("got %d %s", res.Code, res.Body)
+	}
 }

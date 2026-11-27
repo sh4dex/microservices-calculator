@@ -92,3 +92,17 @@ func TestNewApp(t *testing.T) {
 		}
 	})
 }
+
+func TestServesItsSpec(t *testing.T) {
+	app, closeApp, err := newApp("redis://127.0.0.1:1", quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeApp()
+
+	res := get(app, "/openapi.yaml")
+
+	if res.Code != 200 || !strings.Contains(res.Body.String(), "title: Session Service API") {
+		t.Errorf("got %d %s", res.Code, res.Body)
+	}
+}

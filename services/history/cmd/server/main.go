@@ -11,6 +11,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 	"github.com/sh4dex/microservices-calculator/libs/httpkit"
+	spec "github.com/sh4dex/microservices-calculator/services/history"
 	"github.com/sh4dex/microservices-calculator/services/history/internal/consumer"
 	api "github.com/sh4dex/microservices-calculator/services/history/internal/http"
 	"github.com/sh4dex/microservices-calculator/services/history/internal/service"
@@ -52,6 +53,7 @@ func newApp(historyURL, eventsURL string, logger *slog.Logger) (http.Handler, fu
 	router := httpkit.NewRouter(logger)
 	// Only the history store is critical: past entries can be read while events are down.
 	httpkit.RegisterHealth(router, func(ctx context.Context) error { return historyClient.Ping(ctx).Err() })
+	httpkit.RegisterSpec(router, spec.OpenAPI)
 	api.Register(router, history)
 	closeApp := func() {
 		_ = historyClient.Close()

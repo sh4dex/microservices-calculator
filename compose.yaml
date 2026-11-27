@@ -109,6 +109,8 @@ services:
       dockerfile: services/history/Dockerfile
     environment:
       REDIS_URL: redis://redis-history:6379
+      # Calculation events; reading history works without it, so nothing waits for it.
+      EVENTS_REDIS_URL: redis://redis-events:6379
     labels:
       - traefik.enable=true
       - traefik.http.routers.history.rule=PathPrefix(`/api/history`)

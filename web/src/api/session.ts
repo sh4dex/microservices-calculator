@@ -26,3 +26,11 @@ export function renewSession(): Promise<void> {
   })()
   return renewal
 }
+
+/** Sends a request that needs a session; an expired one is replaced and it is sent once more. */
+export async function withSession(send: () => Promise<Response>): Promise<Response> {
+  const response = await send()
+  if (response.status !== 401) return response
+  await renewSession()
+  return send()
+}

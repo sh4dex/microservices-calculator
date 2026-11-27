@@ -26,7 +26,7 @@ func TestNewApp(t *testing.T) {
 			"is not ready": {"/readyz", 503},
 		} {
 			t.Run(name, func(t *testing.T) {
-				app, closeApp, err := newApp("redis://127.0.0.1:1", quiet)
+				app, _, closeApp, err := newApp("redis://127.0.0.1:1", "redis://127.0.0.1:1", quiet)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -41,17 +41,18 @@ func TestNewApp(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects a missing or invalid REDIS_URL", func(t *testing.T) {
+	t.Run("rejects a missing or invalid Redis URL", func(t *testing.T) {
 		for name, url := range map[string]string{
 			"missing":      "",
 			"wrong scheme": "http://wrong-scheme",
 			"not a URL":    "::not a url",
 		} {
 			t.Run(name, func(t *testing.T) {
-				_, _, err := newApp(url, quiet)
+				_, _, _, historyErr := newApp(url, "redis://127.0.0.1:1", quiet)
+				_, _, _, eventsErr := newApp("redis://127.0.0.1:1", url, quiet)
 
-				if err == nil {
-					t.Errorf("newApp(%q) accepted", url)
+				if historyErr == nil || eventsErr == nil {
+					t.Errorf("newApp(%q) accepted: %v, %v", url, historyErr, eventsErr)
 				}
 			})
 		}

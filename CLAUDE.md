@@ -41,7 +41,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 
 ## Layout
 - `libs/httpkit`: error envelope and code-to-status table, router (request ID, JSON log, recovery), strict JSON decoding, `/healthz` and `/readyz`, server timeouts, shutdown, `-healthcheck`.
-- `services/{calculation,session,history,analytics}`: `cmd/server` wires each service. Calculation has `internal/{domain,service,http}`, session `internal/{http,service,store}` (Redis); other `internal/` packages are still empty.
+- `services/{calculation,session,history,analytics}`: `cmd/server` wires each service. Calculation has `internal/{domain,service,http,events}`, session `internal/{http,service,store}` (Redis), history also `consumer`; analytics `internal/` packages are still empty.
 - `web/src`: `calculator/` pure key mapping, reducer and serializer, `api/`, `hooks/useKeyboard`, `components/`.
 - `compose.yaml`: Traefik routing is in labels; health routers need a higher priority than path-prefix routers.
 
@@ -79,6 +79,9 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 ## Events
 Every successful calculation is appended to the Redis stream `calculations.completed` (`redis-events`, about 10,000 entries): `id, sessionId, expression, result, operators` (JSON name→count)`, at` (RFC 3339). Names: `plus, minus, multiplication, division, power, sqrt, percentage, negation`; a leading `+` and parentheses are not counted. Publishing waits 500 ms at most; a failure is logged, the event is lost and the user still gets the result.
 
+## History
+`GET /api/history` (session cookie) → `{"entries":[{id,expression,result,at}]}`, newest first, 50 at most, 30 min TTL restarted by writes and reads. The history service consumes the stream as group `history` (from the first event; XACK after storing; XAUTOCLAIM after 5 s; malformed events dropped; one Lua script dedupes and pushes). Variables: `REDIS_URL` (history), `EVENTS_REDIS_URL`. In the app the History button swaps the keypad for the list; choosing an entry inserts its result after an operator, `√` or `(`, otherwise replaces the expression. Enter activates the history controls.
+
 ## Status
 | Story | State |
 |---|---|
@@ -98,4 +101,5 @@ Every successful calculation is appended to the Redis stream `calculations.compl
 | S16 anonymous session | Pushed, #17 closed |
 | S17 only live sessions calculate | Pushed, #18 closed |
 | S18 publish calculation events | Pushed, #19 closed |
-| S19 session history | In progress |
+| S19 session history | Pushed, #20 closed |
+| S20 clear history | In progress |

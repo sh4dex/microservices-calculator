@@ -41,8 +41,13 @@ const LONE_NUMBER = /^[(+−]*[0-9.]*\)*$/
 export const openCount = (entry: string) =>
   entry.split('(').length - entry.split(')').length
 
-export function reducer(state: CalcState, action: CalcKey | Answer): CalcState {
-  if (typeof action !== 'string') return answered(state, action)
+/** An earlier result chosen from the history, as the service wrote it. */
+export type Insert = { insert: string }
+
+export function reducer(state: CalcState, action: CalcKey | Answer | Insert): CalcState {
+  if (typeof action !== 'string') {
+    return 'insert' in action ? insert(state, action.insert) : answered(state, action)
+  }
   if (action === 'clear') return initialState
   if (action === '=') return equals(state)
   if (state.result !== null) return afterResult(state, state.result, action)
@@ -70,9 +75,21 @@ function afterResult(state: CalcState, result: string, key: Exclude<CalcKey, 'cl
   if (key === ')') return state
   if (key === 'delete') return initialState
   if (!['+', '−', '×', '÷', '^', '%'].includes(key)) return reducer(initialState, key)
+  return reducer({ ...initialState, entry: asOperand(result) }, key)
+}
+
+/** A result as part of an expression: a negative one in parentheses. */
+function asOperand(result: string) {
   const value = result.replace('-', '−')
-  const entry = value.startsWith('−') ? `(${value})` : value
-  return reducer({ ...initialState, entry }, key)
+  return value.startsWith('−') ? `(${value})` : value
+}
+
+// Added where a number is expected; otherwise it replaces what is there.
+function insert(state: CalcState, result: string): CalcState {
+  if (state.result === null && UNFINISHED.test(state.entry)) {
+    return { ...initialState, entry: state.entry + asOperand(result), pairs: state.pairs }
+  }
+  return { ...initialState, entry: asOperand(result) }
 }
 
 function answered(state: CalcState, answer: Answer): CalcState {

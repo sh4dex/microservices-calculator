@@ -1,4 +1,4 @@
-import { renewSession } from './session'
+import { withSession } from './session'
 
 export type Outcome = { result: string } | { error: string }
 
@@ -19,12 +19,7 @@ const send = (expression: string) =>
 /** Asks the Calculation Service to evaluate an expression. Never rejects. */
 export async function calculate(expression: string): Promise<Outcome> {
   try {
-    let response = await send(expression)
-    // An expired session is replaced and the expression sent once more.
-    if (response.status === 401) {
-      await renewSession()
-      response = await send(expression)
-    }
+    const response = await withSession(() => send(expression))
     if (DOWN.includes(response.status)) return unavailable
     const body = await response.json()
     if (response.ok) {

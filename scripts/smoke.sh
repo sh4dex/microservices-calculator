@@ -28,6 +28,7 @@ pages="/ /api/calculations/healthz /api/sessions/healthz /api/history/healthz /a
 unknown="/api/sessions/nope /api/analytics/nope /api/status /docs"
 unrouted() {
   for path in $pages; do [[ $(status "$path") == 200 ]] || { echo "$path"; return; }; done
+  for path in /api/history /api/calculations; do [[ $(status "$path") == 401 ]] || { echo "$path"; return; }; done
   for path in $unknown; do curl -s -m 3 "$base$path" | grep -q '"code":"NOT_FOUND"' || { echo "$path"; return; }; done
 }
 # The gateway learns of healthy containers a moment after Compose does.
@@ -42,7 +43,7 @@ echo "ok: every route reaches its target"
 [[ $(calculate) == 401 ]] || fail "a calculation without a cookie answered $(calculate)"
 [[ $(calculate -H 'Cookie: session=0123456789abcdef0123456789abcdef') == 401 ]] || fail "an unknown session was accepted"
 [[ $(calculate -H 'X-Session-ID: 0123456789abcdef0123456789abcdef') == 401 ]] || fail "a client header was accepted as a session"
-for path in /api/history /api/calculations/nope; do [[ $(status "$path") == 401 ]] || fail "$path is open without a session"; done
+for path in /api/history /api/calculations/nope; do code=$(status "$path"); [[ $code == 401 ]] || fail "$path answered $code without a session"; done
 if curl -s -m 3 "$base/auth" | grep -q SESSION_EXPIRED; then fail "/auth is public"; fi
 cookie=$(new_session)
 [[ -n $cookie ]] || fail "no session cookie"
@@ -59,6 +60,16 @@ grep -qx "${cookie#session=}" <<<"$event" || fail "the last event does not carry
 grep -qx '{"plus":1}' <<<"$event" || fail "the last event does not carry the operator counts"
 if grep -qx spoofed <<<"$event"; then fail "a client X-Session-ID reached the service"; fi
 echo "ok: calculations are published for the session of the cookie"
+
+history() { curl -s -m 3 -H "Cookie: $1" "$base/api/history"; }
+for attempt in $(seq 20); do
+  grep -q '"expression":"1+1"' <<<"$(history "$cookie")" && break
+  [[ $attempt == 20 ]] && fail "the calculation never reached the history: $(history "$cookie")"
+  read -rt 0.5 <> <(:) || true
+done
+other=$(new_session)
+[[ $(history "$other") == '{"entries":[]}' ]] || fail "another session sees: $(history "$other")"
+echo "ok: a session reads its own history only"
 
 stopped=""
 trap '[[ -z $stopped ]] || docker start "$stopped" >/dev/null' EXIT

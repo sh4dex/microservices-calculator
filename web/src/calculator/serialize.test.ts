@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toExpression } from './serialize'
+import { fromExpression, toExpression } from './serialize'
 
 describe('toExpression', () => {
   it.each([
@@ -12,5 +12,18 @@ describe('toExpression', () => {
     const result = toExpression(shown)
 
     expect(result).toBe(sent)
+  })
+})
+
+describe('fromExpression', () => {
+  it.each([
+    ['1+2', '1+2'],
+    ['6*7/2', '6×7÷2'],
+    ['-5-2', '−5−2'],
+    ['√9^2+10%', '√9^2+10%'],
+  ])('shows %j as %j', (sent, shown) => {
+    const result = fromExpression(sent)
+
+    expect(result).toBe(shown)
   })
 })

@@ -3,6 +3,33 @@ info:
   title: History Service API
   version: 0.1.0
 paths:
+  /api/history:
+    get:
+      summary: The calculations of the current session
+      description: Newest first, 50 at most. Requires the session cookie; the gateway turns it into X-Session-ID.
+      responses:
+        "200":
+          description: The entries, possibly none
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: "#/components/schemas/Entry" }
+        "401":
+          description: No live session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: A dependency is unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /healthz:
     get:
       summary: Liveness
@@ -28,6 +55,14 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
 components:
   schemas:
+    Entry:
+      type: object
+      required: [id, expression, result, at]
+      properties:
+        id: { type: string, format: uuid }
+        expression: { type: string }
+        result: { type: string }
+        at: { type: string, format: date-time }
     Status:
       type: object
       required: [status]

@@ -27,7 +27,7 @@ func TestWriteError(t *testing.T) {
 	t.Run("answers the status of each known code", func(t *testing.T) {
 		for code, status := range map[string]int{
 			"INVALID_JSON": 400, "INVALID_FIELD": 400, "UNEXPECTED_TOKEN": 400,
-			"UNBALANCED_PARENS": 400, "INCOMPLETE_EXPRESSION": 400,
+			"UNBALANCED_PARENS": 400, "NESTING_TOO_DEEP": 400, "INCOMPLETE_EXPRESSION": 400,
 			"SESSION_EXPIRED": 401, "NOT_FOUND": 404, "METHOD_NOT_ALLOWED": 405,
 			"PAYLOAD_TOO_LARGE": 413, "UNSUPPORTED_MEDIA_TYPE": 415,
 			"DIVISION_BY_ZERO": 422, "NEGATIVE_SQRT": 422, "RESULT_TOO_LARGE": 422,

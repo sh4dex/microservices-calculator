@@ -26,6 +26,7 @@ var statuses = map[string]int{
 	codeInvalidField:         http.StatusBadRequest,
 	"UNEXPECTED_TOKEN":       http.StatusBadRequest,
 	"UNBALANCED_PARENS":      http.StatusBadRequest,
+	"NESTING_TOO_DEEP":       http.StatusBadRequest,
 	"INCOMPLETE_EXPRESSION":  http.StatusBadRequest,
 	"SESSION_EXPIRED":        http.StatusUnauthorized,
 	codeNotFound:             http.StatusNotFound,

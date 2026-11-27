@@ -2,11 +2,14 @@ package domain
 
 import "github.com/shopspring/decimal"
 
+const maxDepth = 32
+
 // parser reads the expression left to right by precedence climbing. Callers
 // bound the length, which also bounds the recursion.
 type parser struct {
 	input string
 	at    int
+	depth int // parentheses currently open
 }
 
 func parse(input string) (node, error) {
@@ -68,8 +71,13 @@ func (p *parser) operand() (node, error) {
 		}
 		return negation{of}, nil
 	case c == '(':
+		if p.depth == maxDepth {
+			return nil, tooDeep(p.at)
+		}
 		p.at++
+		p.depth++
 		inner, err := p.expression(1)
+		p.depth--
 		if err != nil {
 			return nil, err
 		}

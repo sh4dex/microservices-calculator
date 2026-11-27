@@ -18,7 +18,7 @@ paths:
                 expression:
                   type: string
                   maxLength: 256
-                  description: Numbers with + - * / and parentheses
+                  description: Numbers with + - * / and parentheses, nested 32 deep at most
                   example: (5-8)*10
       responses:
         "200":

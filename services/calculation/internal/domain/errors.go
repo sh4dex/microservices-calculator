@@ -26,4 +26,8 @@ func unbalanced(at int) *Error {
 	return &Error{Code: "UNBALANCED_PARENS", Message: "Unbalanced parentheses", pos: at + 1}
 }
 
+func tooDeep(at int) *Error {
+	return &Error{Code: "NESTING_TOO_DEEP", Message: "Too many nested parentheses", pos: at + 1}
+}
+
 var errIncomplete = &Error{Code: "INCOMPLETE_EXPRESSION", Message: "The expression is incomplete"}

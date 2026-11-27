@@ -103,6 +103,7 @@ func TestCreateCalculation(t *testing.T) {
 			"a doubled operator":                {`{"expression":"5**3"}`, 400, "UNEXPECTED_TOKEN", 2},
 			"a display symbol":                  {`{"expression":"5×3"}`, 400, "UNEXPECTED_TOKEN", 1},
 			"a stray parenthesis":               {`{"expression":"1+2)"}`, 400, "UNBALANCED_PARENS", 3},
+			"33 nested parentheses":             {`{"expression":"` + strings.Repeat("(", 33) + `1"}`, 400, "NESTING_TOO_DEEP", 32},
 			"division by zero":                  {`{"expression":"5/0"}`, 422, "DIVISION_BY_ZERO", -1},
 			"zero by zero":                      {`{"expression":"0/0"}`, 422, "DIVISION_BY_ZERO", -1},
 			"a zero subexpression":              {`{"expression":"1/(2-2)"}`, 422, "DIVISION_BY_ZERO", -1},

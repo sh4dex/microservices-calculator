@@ -65,7 +65,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - Not built: `%` (S14).
 
 ## API
-`POST /api/calculations {"expression"}` → 200 `{id,expression,result}` (result is a string). 256 characters at most. Accepts `+ - * / ( )` and spaces; division keeps 20 decimal places. Errors: `INCOMPLETE_EXPRESSION`, `UNEXPECTED_TOKEN`, `UNBALANCED_PARENS` (400, with position), `INVALID_FIELD` (400), `DIVISION_BY_ZERO` (422).
+`POST /api/calculations {"expression"}` → 200 `{id,expression,result}` (result is a string). 256 characters at most. Accepts `+ - * / ( )` and spaces; division keeps 20 decimal places. Errors: `INCOMPLETE_EXPRESSION`, `UNEXPECTED_TOKEN`, `UNBALANCED_PARENS`, `NESTING_TOO_DEEP` (more than 32 parentheses) (400, with position except incomplete), `INVALID_FIELD` (400), `DIVISION_BY_ZERO` (422).
 
 ## Status
 | Story | State |
@@ -79,4 +79,5 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S9 evaluate `+ − × ÷` (and parentheses) | Pushed, #10 closed |
 | S10 precise API errors | Pushed, #11 closed |
 | S11 division by zero | Pushed, #12 closed |
-| S12 parentheses in the API | In progress |
+| S12 parentheses in the API | Pushed, #13 closed |
+| S13 continue from a result, recover | In progress |

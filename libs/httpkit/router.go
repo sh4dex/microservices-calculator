@@ -19,8 +19,10 @@ const requestIDHeader = "X-Request-ID"
 // An incoming id is echoed into logs and responses, so only a safe shape is reused.
 var safeRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
-// NewRouter returns the engine every service starts from: request id, JSON
-// access log, panic recovery and the error envelope for unknown routes.
+/*
+NewRouter returns the engine every service starts from: request id, JSON
+access log, panic recovery and the error envelope for unknown routes.
+*/
 func NewRouter(logger *slog.Logger) *gin.Engine {
 	r := gin.New()
 	r.HandleMethodNotAllowed = true
@@ -62,8 +64,10 @@ func accessLog(logger *slog.Logger) gin.HandlerFunc {
 	}
 }
 
-// recovery is the last-resort safety net. Gin's own writer is discarded because
-// it dumps request headers, which include the session cookie.
+/*
+recovery is the last-resort safety net. Gin's own writer is discarded because
+it dumps request headers, which include the session cookie.
+*/
 func recovery(logger *slog.Logger) gin.HandlerFunc {
 	return gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, recovered any) {
 		logger.Error("panic",

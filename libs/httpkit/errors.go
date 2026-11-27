@@ -17,6 +17,7 @@ const (
 	codePayloadTooLarge      = "PAYLOAD_TOO_LARGE"
 	codeUnsupportedMediaType = "UNSUPPORTED_MEDIA_TYPE"
 	codeInternal             = "INTERNAL"
+	codeDependencyDown       = "DEPENDENCY_UNAVAILABLE"
 )
 
 // statuses is the only place an error code becomes an HTTP status. A code missing here answers 500.
@@ -34,7 +35,7 @@ var statuses = map[string]int{
 	"DIVISION_BY_ZERO":       http.StatusUnprocessableEntity,
 	"NEGATIVE_SQRT":          http.StatusUnprocessableEntity,
 	"RESULT_TOO_LARGE":       http.StatusUnprocessableEntity,
-	"DEPENDENCY_UNAVAILABLE": http.StatusServiceUnavailable,
+	codeDependencyDown:       http.StatusServiceUnavailable,
 }
 
 // CodedError is an error that is safe to show to the client. Domain errors

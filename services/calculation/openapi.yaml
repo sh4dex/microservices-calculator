@@ -2,4 +2,29 @@ openapi: 3.0.3
 info:
   title: Calculation Service API
   version: 0.1.0
-paths: {}
+paths:
+  /healthz:
+    get:
+      summary: Liveness
+      responses:
+        "200":
+          description: The process serves requests
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+  /readyz:
+    get:
+      summary: Readiness
+      responses:
+        "200":
+          description: Every critical dependency is reachable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+components:
+  schemas:
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok] }

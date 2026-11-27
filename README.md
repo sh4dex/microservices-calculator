@@ -33,6 +33,24 @@ TODO: prerequisites and run instructions.
 
 ## API Examples
 
+### Health
+
+Each service listens on `PORT` (default 8080).
+
+| Endpoint | Meaning |
+|---|---|
+| `GET /healthz` | The process serves requests |
+| `GET /readyz` | Its critical dependency answers within 1 s, otherwise 503 `DEPENDENCY_UNAVAILABLE` |
+
+| Service | Readiness depends on | Variable |
+|---|---|---|
+| Calculation | nothing (it keeps computing if events are down) | |
+| Session | redis-sessions | `REDIS_URL` |
+| History | redis-history | `REDIS_URL` |
+| Analytics | Postgres | `DATABASE_URL` |
+
+`server -healthcheck` probes `/healthz` and exits 0 or 1, for container healthchecks without a shell. On SIGTERM a service finishes in-flight requests (10 s limit).
+
 ### Error format
 
 Every service answers errors with the same body (implemented in `libs/httpkit`). `position` appears only when the error points into the input. The `X-Request-ID` header is echoed, or generated when missing or unsafe.

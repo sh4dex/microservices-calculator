@@ -29,6 +29,8 @@ services:
     build:
       context: .
       dockerfile: services/session/Dockerfile
+    environment:
+      REDIS_URL: redis://redis-sessions:6379
     labels:
       - traefik.enable=true
       - traefik.http.routers.session.rule=PathPrefix(`/api/sessions`)
@@ -40,6 +42,8 @@ services:
     build:
       context: .
       dockerfile: services/history/Dockerfile
+    environment:
+      REDIS_URL: redis://redis-history:6379
     labels:
       - traefik.enable=true
       - traefik.http.routers.history.rule=PathPrefix(`/api/history`)
@@ -51,6 +55,8 @@ services:
     build:
       context: .
       dockerfile: services/analytics/Dockerfile
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-calculator}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-analytics}?sslmode=disable
     labels:
       - traefik.enable=true
       - traefik.http.routers.analytics.rule=PathPrefix(`/api/analytics`) || PathPrefix(`/api/status`) || PathPrefix(`/docs`)

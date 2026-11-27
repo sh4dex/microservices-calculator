@@ -8,4 +8,5 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/server ./services/
 
 FROM gcr.io/distroless/static:nonroot
 COPY --from=build /out/server /server
+ENV GIN_MODE=release
 ENTRYPOINT ["/server"]

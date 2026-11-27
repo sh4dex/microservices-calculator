@@ -2,7 +2,7 @@
 
 Technical assessment by Tomás Orza for Sezzle: a phone-style calculator with a React SPA, Traefik, four Go/Gin services, Redis and Postgres, run with Docker Compose.
 
-> Status: platform only (shared HTTP plumbing, health endpoints, gateway routing); no calculator behaviour yet. Sections marked TODO are unfinished.
+> Status: platform only (shared HTTP plumbing, health endpoints, gateway routing); number entry in the web app, no calculations yet. Sections marked TODO are unfinished.
 
 ## Architecture
 
@@ -46,6 +46,10 @@ The app is at `http://localhost`. If port 80 is taken, set `HTTP_PORT`, for exam
 | `/api/analytics`, `/api/status`, `/docs` | Analytics |
 | `/api/<name>/healthz` (`calculations`, `sessions`, `history`, `analytics`) | Liveness of that service; `/readyz` is not public |
 | everything else | web app |
+
+### Using the calculator
+
+Only number entry works so far. Digits and the decimal point can be typed or clicked; `,` counts as `.`. A number has no leading zeros, one decimal point and at most 16 digits. Other keys and pasting do nothing.
 
 The Calculation, Session, History, Analytics and web containers run two replicas each. Traefik retries a request that could not connect to a replica. Redis, Postgres, Traefik and the host are single points of failure.
 

@@ -17,15 +17,19 @@ for service in $(docker compose config --services); do
 done
 echo "ok: every container is healthy"
 
-# The gateway learns of healthy containers a moment after Compose does.
-curl -sf -m 3 --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null "$base/api/analytics/healthz" || fail "gateway not routing"
-
-for path in / /api/calculations/healthz /api/sessions/healthz /api/history/healthz /api/analytics/healthz; do
-  [[ $(status "$path") == 200 ]] || fail "$path: $(status "$path")"
-done
+pages="/ /api/calculations/healthz /api/sessions/healthz /api/history/healthz /api/analytics/healthz"
 # A JSON 404 proves the path reaches a Go service and not the web app.
-for path in /api/calculations/nope /api/sessions/nope /api/history/nope /api/analytics/nope /api/status /docs; do
-  curl -s -m 3 "$base$path" | grep -q '"code":"NOT_FOUND"' || fail "$path does not reach a service"
+unknown="/api/calculations/nope /api/sessions/nope /api/history/nope /api/analytics/nope /api/status /docs"
+unrouted() {
+  for path in $pages; do [[ $(status "$path") == 200 ]] || { echo "$path"; return; }; done
+  for path in $unknown; do curl -s -m 3 "$base$path" | grep -q '"code":"NOT_FOUND"' || { echo "$path"; return; }; done
+}
+# The gateway learns of healthy containers a moment after Compose does.
+for attempt in $(seq 20); do
+  missing=$(unrouted)
+  [[ -z $missing ]] && break
+  [[ $attempt == 20 ]] && fail "$missing does not reach its target"
+  read -rt 1 <> <(:) || true
 done
 echo "ok: every route reaches its target"
 

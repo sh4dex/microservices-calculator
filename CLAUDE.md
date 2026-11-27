@@ -27,6 +27,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | `make lint` | gofmt, go vet, ESLint, tsc |
 | `HTTP_PORT=18080 make smoke` | Builds and starts the stack, checks health, routes and replica failover; leaves it running |
 | `docker compose down` | Stops the stack |
+| `go test ./internal/domain -run '^$' -fuzz=FuzzEvaluate -fuzztime=60s` (in `services/calculation`) | Fuzzes the parser |
 
 ## Test conventions
 - Group by unit, then behaviour: nested `describe` in TypeScript; one `Test<Unit>` with nested `t.Run` in Go. Two or three levels at most.
@@ -76,4 +77,5 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S7 parentheses | Pushed, #8 closed |
 | S8 `=` and incomplete operation | Pushed, #9 closed |
 | S9 evaluate `+ − × ÷` (and parentheses) | Pushed, #10 closed |
-| S10 precise API errors | In progress |
+| S10 precise API errors | Pushed, #11 closed |
+| S11 division by zero | In progress |

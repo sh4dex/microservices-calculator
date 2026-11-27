@@ -16,14 +16,35 @@ import (
 
 func init() { gin.SetMode(gin.TestMode) }
 
-func post(body string) *httptest.ResponseRecorder {
+func send(contentType, body string) *httptest.ResponseRecorder {
 	router := httpkit.NewRouter(slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	api.Register(router)
 	req := httptest.NewRequest("POST", "/api/calculations", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	res := httptest.NewRecorder()
 	router.ServeHTTP(res, req)
 	return res
+}
+
+func post(body string) *httptest.ResponseRecorder { return send("application/json", body) }
+
+func assertRejected(t *testing.T, res *httptest.ResponseRecorder, status int, code string, position int) {
+	t.Helper()
+	var got struct {
+		Error struct {
+			Code     string `json:"code"`
+			Position *int   `json:"position"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil || res.Code != status || got.Error.Code != code {
+		t.Fatalf("got %d %s, want %d %s", res.Code, res.Body, status, code)
+	}
+	switch p := got.Error.Position; {
+	case position < 0 && p != nil:
+		t.Errorf("position = %d, want none", *p)
+	case position >= 0 && (p == nil || *p != position):
+		t.Errorf("position missing or wrong in %s, want %d", res.Body, position)
+	}
 }
 
 func TestCreateCalculation(t *testing.T) {
@@ -62,24 +83,42 @@ func TestCreateCalculation(t *testing.T) {
 
 	t.Run("rejects", func(t *testing.T) {
 		for name, tc := range map[string]struct {
-			body, code string
-			status     int
+			body     string
+			status   int
+			code     string
+			position int // -1 for none
 		}{
-			"a missing expression":   {`{}`, "INVALID_FIELD", 400},
-			"a null expression":      {`{"expression":null}`, "INVALID_FIELD", 400},
-			"a number":               {`{"expression":5}`, "INVALID_FIELD", 400},
-			"257 characters":         {`{"expression":"` + strings.Repeat("1", 257) + `"}`, "INVALID_FIELD", 400},
-			"a malformed expression": {`{"expression":"5+"}`, "INCOMPLETE_EXPRESSION", 400},
-			"division by zero":       {`{"expression":"5/0"}`, "DIVISION_BY_ZERO", 422},
+			"invalid JSON":                      {`{"expression":`, 400, "INVALID_JSON", -1},
+			"an array":                          {`["1+1"]`, 400, "INVALID_JSON", -1},
+			"an empty body":                     {``, 400, "INVALID_JSON", -1},
+			"a missing expression":              {`{}`, 400, "INVALID_FIELD", -1},
+			"a null expression":                 {`{"expression":null}`, 400, "INVALID_FIELD", -1},
+			"a number":                          {`{"expression":5}`, 400, "INVALID_FIELD", -1},
+			"an unknown field":                  {`{"expression":"1+1","precision":2}`, 400, "INVALID_FIELD", -1},
+			"operands instead of an expression": {`{"operator":"*","a":"cheese"}`, 400, "INVALID_FIELD", -1},
+			"an empty expression":               {`{"expression":""}`, 400, "INCOMPLETE_EXPRESSION", -1},
+			"a trailing operator":               {`{"expression":"5 +"}`, 400, "INCOMPLETE_EXPRESSION", -1},
+			"a word":                            {`{"expression":"cheese"}`, 400, "UNEXPECTED_TOKEN", 0},
+			"a lone point":                      {`{"expression":"."}`, 400, "UNEXPECTED_TOKEN", 0},
+			"a doubled operator":                {`{"expression":"5**3"}`, 400, "UNEXPECTED_TOKEN", 2},
+			"a display symbol":                  {`{"expression":"5×3"}`, 400, "UNEXPECTED_TOKEN", 1},
+			"a stray parenthesis":               {`{"expression":"1+2)"}`, 400, "UNBALANCED_PARENS", 3},
+			"division by zero":                  {`{"expression":"5/0"}`, 422, "DIVISION_BY_ZERO", -1},
+			"257 characters":                    {`{"expression":"` + strings.Repeat("1", 257) + `"}`, 400, "INVALID_FIELD", -1},
+			"a body over 1 MB":                  {`{"expression":"` + strings.Repeat("1", 1<<20) + `"}`, 413, "PAYLOAD_TOO_LARGE", -1},
 		} {
 			t.Run(name, func(t *testing.T) {
 				res := post(tc.body)
 
-				if res.Code != tc.status || !strings.Contains(res.Body.String(), `"code":"`+tc.code+`"`) {
-					t.Errorf("got %d %s", res.Code, res.Body)
-				}
+				assertRejected(t, res, tc.status, tc.code, tc.position)
 			})
 		}
+	})
+
+	t.Run("rejects another content type", func(t *testing.T) {
+		res := send("text/plain", `{"expression":"1+1"}`)
+
+		assertRejected(t, res, 415, "UNSUPPORTED_MEDIA_TYPE", -1)
 	})
 
 	t.Run("accepts 256 characters", func(t *testing.T) {

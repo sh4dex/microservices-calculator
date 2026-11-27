@@ -34,6 +34,8 @@ services:
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=calculator-edge
       - --entrypoints.web.address=:80
+      # Not published: where the gateway balances its own calls to services.
+      - --entrypoints.internal.address=:8081
       - --ping=true
       # A stopping replica stays listed for a moment: give up on it fast and try another.
       - --serversTransport.forwardingTimeouts.dialTimeout=500ms
@@ -44,7 +46,8 @@ services:
       # Retries only requests that got no connection to a replica.
       - traefik.http.middlewares.retry.retry.attempts=3
       # Asks the session service before a protected route, and overwrites any client X-Session-ID.
-      - traefik.http.middlewares.session-auth.forwardauth.address=http://session:8080/auth
+      # Back through the gateway, so the check gets the short dial timeout and the retry.
+      - traefik.http.middlewares.session-auth.forwardauth.address=http://127.0.0.1:8081/auth
       - traefik.http.middlewares.session-auth.forwardauth.authResponseHeaders=X-Session-ID
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -90,7 +93,15 @@ services:
       - traefik.http.routers.session.entrypoints=web
       - traefik.http.routers.session.middlewares=retry
       - traefik.http.services.session.loadbalancer.server.port=8080
+      # Every protected request depends on this service, so an unreachable replica is dropped quickly.
+      - traefik.http.services.session.loadbalancer.healthcheck.path=/healthz
+      - traefik.http.services.session.loadbalancer.healthcheck.interval=1s
+      - traefik.http.services.session.loadbalancer.healthcheck.timeout=500ms
       - traefik.http.routers.session.service=session
+      - traefik.http.routers.session-auth-check.rule=Path(`/auth`)
+      - traefik.http.routers.session-auth-check.entrypoints=internal
+      - traefik.http.routers.session-auth-check.middlewares=retry
+      - traefik.http.routers.session-auth-check.service=session
       - traefik.http.routers.session-health.rule=Path(`/api/sessions/healthz`)
       - traefik.http.routers.session-health.entrypoints=web
       - traefik.http.routers.session-health.priority=1000

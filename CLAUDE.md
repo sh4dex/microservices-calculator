@@ -49,7 +49,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - Errors: `{"error":{"code","message","position?"},"requestId"}`. A new code needs a status in `libs/httpkit/errors.go`; unlisted codes answer 500.
 - Readiness checks only a service's critical dependency; container healthchecks probe liveness.
 - Calculator logic stays pure and outside components.
-- `/api/calculations` and `/api/history` need a live `session` cookie: Traefik ForwardAuth calls Session `/auth` (not published), which refreshes the 30 min TTL and sets `X-Session-ID`. Without it: 401 `SESSION_EXPIRED`. The web app renews the session and retries once.
+- `/api/calculations` and `/api/history` need a live `session` cookie: Traefik ForwardAuth calls Session `/auth` through its own unpublished `internal` entrypoint (so it is balanced and retried; `/auth` is not public), which refreshes the 30 min TTL and sets `X-Session-ID`. Without it: 401 `SESSION_EXPIRED`. The web app renews the session and retries once.
 
 ## Input rules
 - Keys: `*` and `x` type `×`, `/` types `÷`, `-` types `−`, `,` types `.`, `r` types `√`; `^` and `%` as is.

@@ -64,7 +64,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         expression: { type: string }
-        result: { type: string, description: A string so that no precision is lost }
+        result: { type: string, description: A string so that no precision is lost; 1000 digits at most }
     Error:
       type: object
       required: [error, requestId]

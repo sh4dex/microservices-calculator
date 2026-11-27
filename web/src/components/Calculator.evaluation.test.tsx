@@ -59,6 +59,17 @@ describe('Calculator evaluation', () => {
       expect(expressionLine()).toBe('(5−8)×10')
     })
 
+    it('is formatted, while the full value is kept for the next calculation', async () => {
+      stubFetch(vi.fn().mockResolvedValue(ok('0.33333333333333333333')))
+      const { user, display } = setup()
+      await user.keyboard('1/3=')
+      await waitFor(() => expect(display()).toBe('0.3333333333333333'))
+
+      await user.keyboard('*')
+
+      expect(display()).toBe('0.33333333333333333333×')
+    })
+
     it('has its missing parentheses closed in the expression line', async () => {
       stubFetch(vi.fn().mockResolvedValue(ok('7')))
       const { user } = setup()

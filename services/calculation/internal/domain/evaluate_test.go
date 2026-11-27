@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sh4dex/microservices-calculator/services/calculation/internal/domain"
 )
@@ -47,6 +48,17 @@ func TestEvaluate(t *testing.T) {
 
 		if err != nil || got != "0" {
 			t.Errorf("got %q, %v", got, err)
+		}
+	})
+	t.Run("raises a quotient like any number", results(map[string]string{"(4/2)^60": "1152921504606846976", "(2/2)^999": "1"}))
+	t.Run("accepts a result of 1000 digits", results(map[string]string{"10^500*10^499": "1" + strings.Repeat("0", 999)}))
+	t.Run("rejects a tower of powers within a second", func(t *testing.T) {
+		start := time.Now()
+
+		_, err := domain.Evaluate("9^9^9")
+
+		if !errors.Is(err, domain.ErrResultTooLarge) || time.Since(start) > time.Second {
+			t.Errorf("err = %v after %v", err, time.Since(start))
 		}
 	})
 	t.Run("raises before applying a minus", results(map[string]string{"-2^2": "-4", "(-2)^2": "4"}))
@@ -97,6 +109,9 @@ func TestEvaluate(t *testing.T) {
 			"a root of nothing":              {"√", "INCOMPLETE_EXPRESSION", -1},
 			"a trailing power":               {"2^", "INCOMPLETE_EXPRESSION", -1},
 			"characters after a root":        {"√9)", "UNBALANCED_PARENS", 2},
+			"a product over 1000 digits":     {"10^500*10^500", "RESULT_TOO_LARGE", -1},
+			"a negative result over 1000":    {"-10^500*10^500", "RESULT_TOO_LARGE", -1},
+			"many large factors":             {strings.Repeat("9^999*", 41) + "9", "RESULT_TOO_LARGE", -1},
 			"division by zero":               {"5/0", "DIVISION_BY_ZERO", -1},
 			"a zero subexpression":           {"1/(2-2)", "DIVISION_BY_ZERO", -1},
 			"zero by zero":                   {"0/0", "DIVISION_BY_ZERO", -1},

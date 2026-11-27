@@ -62,6 +62,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - `⌫`/Backspace undoes one key press: a `(−` added by a single minus goes as one (the reducer records it in `pairs`). `AC`/Esc clears.
 - `=`/Enter on an expression ending in an operator, sign or `(` shows "Invalid format". The next key clears the message and applies to the kept expression. Enter never clicks the focused button.
 - `=` closes missing `)` and sends the expression; a lone number does nothing. Ignored while in flight or on a result.
+- Results show at most 16 significant digits, in exponent form from 1e+16 or below 1e−7; negative zero shows `0`. Continuing uses the full value. The type shrinks for long values.
 - The result shows below the expression. After it, an operator continues from the result (a negative one in parentheses); a digit, `.` or `(` starts anew; Backspace clears; `)` and `=` do nothing.
 - Failures show the service's message; network errors and 502/503/504 show "Service unavailable". The expression is kept and `=` retries.
 - `^` is an operator like `×`. `√` goes before its number (not after a number, `)` or `%`); `−` after it opens `(−`; other operators are ignored there.
@@ -69,7 +70,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 
 ## API
 `POST /api/calculations {"expression"}` → 200 `{id,expression,result}` (result is a string). 256 characters at most. Accepts `+ - * / ^ √ % ( )` and spaces; division keeps 20 decimal places. Errors: `INCOMPLETE_EXPRESSION`, `UNEXPECTED_TOKEN`, `UNBALANCED_PARENS`, `NESTING_TOO_DEEP` (more than 32 parentheses) (400, with position except incomplete), `INVALID_FIELD` (400), `DIVISION_BY_ZERO`, `NEGATIVE_SQRT`, `UNDEFINED_RESULT`, `RESULT_TOO_LARGE` (422).
-- `^` is right associative and binds before a sign (`-2^2` = -4). Whole powers are exact and limited to about 1000 digits; fractional powers and `√` use float64.
+- `^` is right associative and binds before a sign (`-2^2` = -4). Whole powers are exact; results and single powers are limited to 1000 digits; fractional powers and `√` use float64.
 - A bare `b%` right of `+`/`-` is that share of the left side; parenthesised, signed or elsewhere it is b/100.
 
 ## Status
@@ -86,4 +87,6 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S11 division by zero | Pushed, #12 closed |
 | S12 parentheses in the API | Pushed, #13 closed |
 | S13 continue from a result, recover | Pushed, #14 closed |
-| S14 power, square root, percent | Implemented, uncommitted, awaiting review, #15 open |
+| S14 power, square root, percent | Pushed, #15 closed |
+| S15 limits and formatting | Pushed; live check pending, #16 open |
+| S16 anonymous session | In progress |

@@ -1,6 +1,17 @@
 package domain
 
-import "github.com/shopspring/decimal"
+import (
+	"strings"
+
+	"github.com/shopspring/decimal"
+)
+
+// maxResultDigits is the longest result worth sending.
+const maxResultDigits = 1000
+
+func countDigits(number string) int {
+	return len(number) - strings.Count(number, "-") - strings.Count(number, ".")
+}
 
 // node is a parsed expression.
 type node interface {
@@ -84,5 +95,9 @@ func Evaluate(expression string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return value.String(), nil
+	result := value.String()
+	if countDigits(result) > maxResultDigits {
+		return "", ErrResultTooLarge
+	}
+	return result, nil
 }

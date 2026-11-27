@@ -1,5 +1,6 @@
 import { useEffect, useReducer } from 'react'
 import { calculate } from '../api/calculate'
+import { formatResult } from '../calculator/format'
 import { initialState, openCount, reducer } from '../calculator/reducer'
 import { useKeyboard } from '../hooks/useKeyboard'
 import { Display } from './Display'
@@ -23,7 +24,7 @@ export function Calculator() {
       {result === null ? (
         <Display value={entry || '0'} pending={missing} error={error} />
       ) : (
-        <Display expression={entry + missing} value={result.replace('-', '−')} />
+        <Display expression={entry + missing} value={formatResult(result)} />
       )}
       <Keypad onKey={press} open={result === null ? open : 0} />
     </section>

@@ -7,9 +7,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// maxPowerDigits keeps one power from taking unbounded time and memory.
-const maxPowerDigits = 1000
-
 func power(base, exponent decimal.Decimal) (decimal.Decimal, error) {
 	switch {
 	case base.IsZero() && exponent.IsNegative():
@@ -25,7 +22,7 @@ func power(base, exponent decimal.Decimal) (decimal.Decimal, error) {
 // wholePower is exact, except that a negative exponent divides.
 func wholePower(base, exponent decimal.Decimal) (decimal.Decimal, error) {
 	n := exponent.Abs().BigInt()
-	if !n.IsInt64() || digitsOfPower(base, n) >= maxPowerDigits {
+	if !n.IsInt64() || digitsOfPower(base, n) >= maxResultDigits {
 		return base, ErrResultTooLarge
 	}
 	result := decimal.NewFromInt(1)

@@ -1,4 +1,4 @@
-import { fireEvent } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { button, setup } from './Calculator.test-helpers'
 
@@ -152,6 +152,21 @@ describe('Calculator input', () => {
 
       expect(notPrevented).toBe(true)
       expect(display()).toBe('0')
+    })
+  })
+
+  describe('font size', () => {
+    it.each([
+      [12, 'large'],
+      [13, 'medium'],
+      [20, 'medium'],
+      [21, 'small'],
+    ])('shows %i characters in %s type', async (length, size) => {
+      const { user } = setup()
+
+      await user.keyboard('1+'.repeat(length).slice(0, length))
+
+      expect(screen.getByRole('status', { name: 'Display' }).dataset.size).toBe(size)
     })
   })
 

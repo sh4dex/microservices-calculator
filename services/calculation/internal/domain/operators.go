@@ -23,5 +23,6 @@ func divide(l, r decimal.Decimal) (decimal.Decimal, error) {
 	if r.IsZero() {
 		return r, ErrDivisionByZero
 	}
-	return l.DivRound(r, divisionPrecision), nil
+	// Without its trailing zeros a quotient looks 20 places long to the power limit.
+	return decimal.NewFromString(l.DivRound(r, divisionPrecision).String())
 }

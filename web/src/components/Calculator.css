@@ -28,11 +28,18 @@ main {
   text-align: right;
   font-size: clamp(1.75rem, 8vw, 2.25rem);
   font-variant-numeric: tabular-nums;
-  padding: 1.5rem 0.5rem;
+  padding: 1.5rem 0.5rem 0;
 }
 
 .pending {
   opacity: 0.35;
+}
+
+.error {
+  min-height: 1.5em;
+  margin: 0.25rem 0.5rem 0.75rem;
+  text-align: right;
+  color: #ff6b60;
 }
 
 .keypad {
@@ -71,6 +78,10 @@ main {
 
 .key-edit:active {
   background: #888;
+}
+
+.key-full {
+  grid-column: 1 / -1;
 }
 
 .key-operator {

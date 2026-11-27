@@ -7,6 +7,7 @@ const keys: CalcKey[] = [
   '4', '5', '6', '×',
   '1', '2', '3', '−',
   '0', '.', '+',
+  '=',
 ]
 
 // Keys whose face is not their value.
@@ -15,6 +16,7 @@ const faces: Partial<Record<CalcKey, string>> = { clear: 'AC', delete: '⌫' }
 const labels: Partial<Record<CalcKey, string>> = {
   clear: 'Clear all',
   delete: 'Delete',
+  '=': 'Equals',
   '(': 'Open parenthesis',
   ')': 'Close parenthesis',
   '.': 'Decimal point',
@@ -26,6 +28,7 @@ const labels: Partial<Record<CalcKey, string>> = {
 
 const className = (key: CalcKey) => {
   if (key === '0') return 'key key-wide'
+  if (key === '=') return 'key key-operator key-full'
   if (['clear', '(', ')', 'delete'].includes(key)) return 'key key-edit'
   return '+−×÷'.includes(key) ? 'key key-operator' : 'key'
 }

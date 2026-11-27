@@ -1,6 +1,6 @@
 export type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
 export type Operator = '+' | '−' | '×' | '÷'
-export type CalcKey = Digit | Operator | '.' | '(' | ')' | 'delete' | 'clear'
+export type CalcKey = Digit | Operator | '.' | '(' | ')' | '=' | 'delete' | 'clear'
 
 /** The calculator key a KeyboardEvent.key stands for, or null if it is not one. */
 export function fromKeyboard(key: string): CalcKey | null {
@@ -12,6 +12,7 @@ export function fromKeyboard(key: string): CalcKey | null {
   if (key === '*' || key === 'x') return '×'
   if (key === '/') return '÷'
   if (key === '(' || key === ')') return key
+  if (key === '=' || key === 'Enter') return '='
   if (key === 'Backspace') return 'delete'
   if (key === 'Escape') return 'clear'
   return null

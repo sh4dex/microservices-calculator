@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import App from '../App'
 
 // StrictMode as in main.tsx: it exposes double-registered listeners.
@@ -16,6 +16,7 @@ const setup = () => {
     display: () => screen.getByRole('status', { name: 'Display' }).textContent,
   }
 }
+type User = ReturnType<typeof userEvent.setup>
 const button = (name: string) => screen.getByRole('button', { name })
 
 describe('Calculator', () => {
@@ -114,6 +115,65 @@ describe('Calculator', () => {
       await user.keyboard('(5)')
 
       expect(document.querySelector('.pending')).toBeNull()
+    })
+  })
+
+  describe('equals', () => {
+    const message = () => screen.getByRole('alert').textContent
+
+    it.each([
+      ['the Equals button', async (user: User) => user.click(button('Equals'))],
+      ['the Enter key', async (user: User) => user.keyboard('{Enter}')],
+      ['the = key', async (user: User) => user.keyboard('=')],
+    ])('shows an error for an unfinished expression on %s', async (_, press) => {
+      const { user, display } = setup()
+      await user.keyboard('5x')
+
+      await press(user)
+
+      expect(message()).toBe('Invalid format')
+      expect(display()).toBe('5×')
+    })
+
+    it('removes the error on the next key', async () => {
+      const { user, display } = setup()
+      await user.keyboard('7+=')
+
+      await user.keyboard('3')
+
+      expect(message()).toBe('')
+      expect(display()).toBe('7+3')
+    })
+
+    it.each(['5', '-5'])('does nothing for the lone number %j', async (typed) => {
+      const { user, display } = setup()
+      await user.keyboard(typed)
+      const shown = display()
+
+      await user.keyboard('=')
+
+      expect(message()).toBe('')
+      expect(display()).toBe(shown)
+    })
+
+    it('sends no request for an unfinished expression', async () => {
+      const fetch = vi.spyOn(globalThis, 'fetch')
+      const { user } = setup()
+
+      await user.keyboard('5x=')
+
+      expect(fetch).not.toHaveBeenCalled()
+      fetch.mockRestore()
+    })
+
+    // Otherwise Enter would also click the button that still has focus.
+    it('acts only as equals when a button has focus', async () => {
+      const { user, display } = setup()
+      await user.click(button('5'))
+
+      await user.keyboard('{Enter}')
+
+      expect(display()).toBe('5')
     })
   })
 

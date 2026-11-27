@@ -57,7 +57,8 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - `(` is blocked after a digit, `.` or `)`; `)` needs an open parenthesis and follows a digit, `.` or `)`. Digits and `.` are ignored after `)`. At most 32 open (a negative number beyond that is ignored).
 - Missing `)` are shown faded after the expression; they are not part of the state.
 - `⌫`/Backspace undoes one key press: a `(−` added by a single minus goes as one (the reducer records it in `pairs`). `AC`/Esc clears.
-- Not built: `=` (an incomplete expression must show an error), clearing an error with any key (S8), auto-closing on `=` (S12), `%`.
+- `=`/Enter on an expression ending in an operator, sign or `(` shows "Invalid format". The next key clears the message and applies to the kept expression. Enter never clicks the focused button.
+- `=` on anything else does nothing yet: evaluation is S9, auto-closing `)` is S12, `%` is S14.
 
 ## Status
 | Story | State |
@@ -67,4 +68,5 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S5 operators | Pushed, #6 closed |
 | S6 Backspace, AC, Esc | Pushed, #7 closed |
 | S7 parentheses | Pushed, #8 closed |
-| S8 `=` and incomplete operation | In progress |
+| S8 `=` and incomplete operation | Pushed, #9 closed |
+| S9 evaluate `+ − × ÷` | In progress |

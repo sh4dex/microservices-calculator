@@ -382,9 +382,68 @@ describe('reducer', () => {
     })
   })
 
+  describe('equals', () => {
+    it.each(['5+', '5*', '5-', '5/', '5*-', '-', '(', '5+(', '(5+'])(
+      'marks %j as invalid and keeps it',
+      (typed) => {
+        const before = stateAfter(typed)
+
+        const result = reducer(before, '=')
+
+        expect(result.invalid).toBe(true)
+        expect(result.entry).toBe(before.entry)
+      },
+    )
+
+    it.each(['', '5', '5.', '-5', '(5)', '((5', '5+2', '5*-3', '(5-8)*10'])(
+      'leaves %j as it is',
+      (typed) => {
+        const before = stateAfter(typed)
+
+        const result = reducer(before, '=')
+
+        expect(result).toEqual(before)
+      },
+    )
+  })
+
+  describe('after an invalid format', () => {
+    it.each<[CalcKey, string]>([
+      ['3', '7+3'],
+      ['delete', '7'],
+      ['×', '7×'],
+      [')', '7+'],
+    ])('applies %j to the expression and drops the error', (key, shown) => {
+      const invalid = stateAfter('7+=')
+
+      const result = reducer(invalid, key)
+
+      expect(result.entry).toBe(shown)
+      expect(result.invalid).toBe(false)
+    })
+
+    it('clears everything on clear', () => {
+      const result = reducer(stateAfter('7+='), 'clear')
+
+      expect(result).toEqual(initialState)
+    })
+
+    it('keeps the error when equals is pressed again', () => {
+      const result = reducer(stateAfter('7+='), '=')
+
+      expect(result.invalid).toBe(true)
+    })
+
+    it('still deletes an automatic parenthesis in one press', () => {
+      const result = reducer(stateAfter('5*-='), 'delete')
+
+      expect(result.entry).toBe('5×')
+    })
+  })
+
   describe('other characters', () => {
     it('ignores them', () => {
-      const result = enter('a1b e2=')
+      const result = enter('a1b e2')
 
       expect(result).toBe('12')
     })
@@ -405,6 +464,8 @@ describe('fromKeyboard', () => {
       ['/', '÷'],
       ['(', '('],
       [')', ')'],
+      ['=', '='],
+      ['Enter', '='],
       ['Backspace', 'delete'],
       ['Escape', 'clear'],
     ])('maps %j to %j', (key, expected) => {
@@ -415,7 +476,7 @@ describe('fromKeyboard', () => {
   })
 
   describe('other keys', () => {
-    it.each(['a', 'e', ' ', 'Enter', 'Shift', 'Delete', 'F5', '10', '', '١'])('returns null for %j', (key) => {
+    it.each(['a', 'e', ' ', 'Shift', 'Delete', 'F5', '10', '', '١'])('returns null for %j', (key) => {
       const result = fromKeyboard(key)
 
       expect(result).toBeNull()

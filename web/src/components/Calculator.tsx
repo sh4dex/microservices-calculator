@@ -12,7 +12,11 @@ export function Calculator() {
 
   return (
     <section className="calculator" aria-label="Calculator">
-      <Display value={state.entry || '0'} pending={')'.repeat(open)} />
+      <Display
+        value={state.entry || '0'}
+        pending={')'.repeat(open)}
+        error={state.invalid ? 'Invalid format' : ''}
+      />
       <Keypad onKey={press} open={open} />
     </section>
   )

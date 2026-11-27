@@ -8,6 +8,7 @@ import (
 	"github.com/sh4dex/microservices-calculator/libs/httpkit"
 )
 
+// decodeRouter echoes the decoded expression, or answers the decoding error.
 func decodeRouter() *gin.Engine {
 	r := newRouter()
 	r.POST("/x", func(c *gin.Context) {
@@ -23,38 +24,77 @@ func decodeRouter() *gin.Engine {
 	return r
 }
 
-func TestDecodeJSONAcceptsValidBody(t *testing.T) {
-	for _, contentType := range []string{"application/json", "application/json; charset=utf-8"} {
-		res := do(decodeRouter(), "POST", "/x", `{"expression":"1+1"}`+"\n", map[string]string{"Content-Type": contentType})
-		if res.Code != 200 || res.Body.String() != "1+1" {
-			t.Errorf("%s: got %d %q", contentType, res.Code, res.Body)
-		}
-	}
+func postJSON(contentType, body string) *response {
+	return do(decodeRouter(), "POST", "/x", body, map[string]string{"Content-Type": contentType})
 }
 
-func TestDecodeJSONRejects(t *testing.T) {
-	huge := `{"expression":"` + strings.Repeat("1", 1<<20) + `"}`
-	for name, tc := range map[string]struct {
-		contentType, body, code string
-		status                  int
-	}{
-		"empty body":         {"application/json", ``, "INVALID_JSON", 400},
-		"malformed":          {"application/json", `{"expression":`, "INVALID_JSON", 400},
-		"not json":           {"application/json", `cheese`, "INVALID_JSON", 400},
-		"two documents":      {"application/json", `{}{}`, "INVALID_JSON", 400},
-		"trailing garbage":   {"application/json", `{} x`, "INVALID_JSON", 400},
-		"null":               {"application/json", `null`, "INVALID_JSON", 400},
-		"array":              {"application/json", `[]`, "INVALID_JSON", 400},
-		"unknown field":      {"application/json", `{"expression":"1","x":1}`, "INVALID_FIELD", 400},
-		"wrong type":         {"application/json", `{"expression":5}`, "INVALID_FIELD", 400},
-		"too large":          {"application/json", huge, "PAYLOAD_TOO_LARGE", 413},
-		"too large trailing": {"application/json", `{}` + strings.Repeat(" ", 1<<20), "PAYLOAD_TOO_LARGE", 413},
-		"no content type":    {"", `{}`, "UNSUPPORTED_MEDIA_TYPE", 415},
-		"wrong content type": {"text/plain", `{}`, "UNSUPPORTED_MEDIA_TYPE", 415},
-	} {
-		t.Run(name, func(t *testing.T) {
-			res := do(decodeRouter(), "POST", "/x", tc.body, map[string]string{"Content-Type": tc.contentType})
-			assertError(t, res, tc.status, tc.code, "")
-		})
-	}
+func TestDecodeJSON(t *testing.T) {
+	t.Run("accepts a JSON content type", func(t *testing.T) {
+		for _, contentType := range []string{"application/json", "application/json; charset=utf-8"} {
+			t.Run(contentType, func(t *testing.T) {
+				res := postJSON(contentType, `{"expression":"1+1"}`+"\n")
+
+				if res.Code != 200 || res.Body.String() != "1+1" {
+					t.Errorf("got %d %q", res.Code, res.Body)
+				}
+			})
+		}
+	})
+
+	t.Run("rejects a body that is not one JSON object", func(t *testing.T) {
+		for name, body := range map[string]string{
+			"empty body":       ``,
+			"malformed":        `{"expression":`,
+			"not json":         `cheese`,
+			"two documents":    `{}{}`,
+			"trailing garbage": `{} x`,
+			"null":             `null`,
+			"array":            `[]`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				res := postJSON("application/json", body)
+
+				assertError(t, res, 400, "INVALID_JSON", "")
+			})
+		}
+	})
+
+	t.Run("rejects an unexpected field", func(t *testing.T) {
+		for name, body := range map[string]string{
+			"unknown field": `{"expression":"1","x":1}`,
+			"wrong type":    `{"expression":5}`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				res := postJSON("application/json", body)
+
+				assertError(t, res, 400, "INVALID_FIELD", "")
+			})
+		}
+	})
+
+	t.Run("rejects a body over 1 MB", func(t *testing.T) {
+		for name, body := range map[string]string{
+			"inside the object": `{"expression":"` + strings.Repeat("1", 1<<20) + `"}`,
+			"after the object":  `{}` + strings.Repeat(" ", 1<<20),
+		} {
+			t.Run(name, func(t *testing.T) {
+				res := postJSON("application/json", body)
+
+				assertError(t, res, 413, "PAYLOAD_TOO_LARGE", "")
+			})
+		}
+	})
+
+	t.Run("rejects another content type", func(t *testing.T) {
+		for name, contentType := range map[string]string{
+			"missing":    "",
+			"plain text": "text/plain",
+		} {
+			t.Run(name, func(t *testing.T) {
+				res := postJSON(contentType, `{}`)
+
+				assertError(t, res, 415, "UNSUPPORTED_MEDIA_TYPE", "")
+			})
+		}
+	})
 }

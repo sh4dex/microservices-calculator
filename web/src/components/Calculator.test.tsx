@@ -19,67 +19,108 @@ const setup = () => {
 const button = (name: string) => screen.getByRole('button', { name })
 
 describe('Calculator', () => {
-  it('starts at 0', () => {
-    expect(setup().display()).toBe('0')
+  describe('display', () => {
+    it('shows 0 at start', () => {
+      const { display } = setup()
+
+      expect(display()).toBe('0')
+    })
   })
 
-  it('enters a number with the buttons', async () => {
-    const { user, display } = setup()
-    for (const name of ['1', '2', 'Decimal point', 'Decimal point', '0', '3']) {
-      await user.click(button(name))
-    }
-    expect(display()).toBe('12.03')
+  describe('button input', () => {
+    it('shows every digit clicked', async () => {
+      const { user, display } = setup()
+
+      for (const digit of '1234567890') await user.click(button(digit))
+
+      expect(display()).toBe('1234567890')
+    })
+
+    it('adds only one decimal point', async () => {
+      const { user, display } = setup()
+
+      for (const name of ['1', '2', 'Decimal point', 'Decimal point', '0', '3']) {
+        await user.click(button(name))
+      }
+
+      expect(display()).toBe('12.03')
+    })
+
+    it('drops a leading zero: 0 then 5 shows 5', async () => {
+      const { user, display } = setup()
+
+      await user.click(button('0'))
+      await user.click(button('5'))
+
+      expect(display()).toBe('5')
+    })
   })
 
-  it('enters the same number with the keyboard', async () => {
-    const { user, display } = setup()
-    await user.keyboard('12.,03')
-    expect(display()).toBe('12.03')
+  describe('keyboard input', () => {
+    it.each([
+      ['12.,03', '12.03'],
+      ['05', '5'],
+    ])('shows %j as %j', async (typed, shown) => {
+      const { user, display } = setup()
+
+      await user.keyboard(typed)
+
+      expect(display()).toBe(shown)
+    })
+
+    it('continues a number started with a button that still has focus', async () => {
+      const { user, display } = setup()
+      await user.click(button('4'))
+
+      await user.keyboard('2')
+
+      expect(display()).toBe('42')
+    })
   })
 
-  it('offers a button for every digit', async () => {
-    const { user, display } = setup()
-    for (const digit of '1234567890') await user.click(button(digit))
-    expect(display()).toBe('1234567890')
+  describe('ignored input', () => {
+    it('ignores letters and other keys', async () => {
+      const { user, display } = setup()
+
+      await user.keyboard('abc xyz{Tab}{Escape}')
+
+      expect(display()).toBe('0')
+    })
+
+    it('ignores pasted text', async () => {
+      const { user, display } = setup()
+
+      await user.paste('999')
+
+      expect(display()).toBe('0')
+    })
   })
 
-  it('drops a leading zero typed before a number: 05 shows 5', async () => {
-    const { user, display } = setup()
-    await user.keyboard('05')
-    expect(display()).toBe('5')
-  })
+  // fireEvent returns false when the listener called preventDefault.
+  describe('browser defaults', () => {
+    it('prevents the default of a calculator key', () => {
+      setup()
 
-  it('drops a leading zero clicked before a number: 05 shows 5', async () => {
-    const { user, display } = setup()
-    await user.click(button('0'))
-    await user.click(button('5'))
-    expect(display()).toBe('5')
-  })
+      const notPrevented = fireEvent.keyDown(window, { key: ',' })
 
-  it('mixes buttons and keyboard, with a button focused', async () => {
-    const { user, display } = setup()
-    await user.click(button('4'))
-    await user.keyboard('2')
-    expect(display()).toBe('42')
-  })
+      expect(notPrevented).toBe(false)
+    })
 
-  it('ignores letters, other keys and paste', async () => {
-    const { user, display } = setup()
-    await user.keyboard('abc xyz{Tab}{Escape}')
-    await user.paste('999')
-    expect(display()).toBe('0')
-  })
+    it('keeps the default of any other key', () => {
+      setup()
 
-  it.each(['ctrlKey', 'metaKey', 'altKey'])('leaves %s shortcuts to the browser', (modifier) => {
-    const { display } = setup()
-    const handled = !fireEvent.keyDown(window, { key: '1', [modifier]: true })
-    expect(handled).toBe(false)
-    expect(display()).toBe('0')
-  })
+      const notPrevented = fireEvent.keyDown(window, { key: 'a' })
 
-  it('prevents the browser default only for calculator keys', () => {
-    setup()
-    expect(fireEvent.keyDown(window, { key: ',' })).toBe(false)
-    expect(fireEvent.keyDown(window, { key: 'a' })).toBe(true)
+      expect(notPrevented).toBe(true)
+    })
+
+    it.each(['ctrlKey', 'metaKey', 'altKey'])('leaves a %s shortcut to the browser', (modifier) => {
+      const { display } = setup()
+
+      const notPrevented = fireEvent.keyDown(window, { key: '1', [modifier]: true })
+
+      expect(notPrevented).toBe(true)
+      expect(display()).toBe('0')
+    })
   })
 })

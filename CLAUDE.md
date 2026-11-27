@@ -2,6 +2,15 @@
 
 Technical assessment: React SPA, Traefik, four Go/Gin services, Redis and Postgres on Docker Compose.
 
+## Principles (inspired by Extreme Programming)
+Vertical user stories, acceptance criteria, test-first, pair programming, simple design.
+
+- **Don't invent.** Ask for missing information; do not fill it in.
+- **The simplest thing that works.** No abstractions "for the future".
+- **Slice vertically and small.** Stories cross every layer; a step is one test and about 50 lines.
+- **Suggest, don't decide.** Patterns, refactors and commits are the user's call.
+- **Explicit checkpoints.** Every phase ends waiting for the user's approval.
+
 ## Working rules
 - Implement the stories in `docs/superpowers/plans/2026-11-26-calculator-backlog.md` in order, one at a time, strict TDD. GitHub issue numbers are story number + 1.
 - **Never push before the user has reviewed.** Leave changes uncommitted; commit, push and close the issue only after approval.
@@ -17,6 +26,14 @@ Technical assessment: React SPA, Traefik, four Go/Gin services, Redis and Postgr
 | `make lint` | gofmt, go vet, ESLint, tsc |
 | `HTTP_PORT=18080 make smoke` | Builds and starts the stack, checks health, routes and replica failover; leaves it running |
 | `docker compose down` | Stops the stack |
+
+## Test conventions
+- Group by unit, then behaviour: nested `describe` in TypeScript; one `Test<Unit>` with nested `t.Run` in Go. Two or three levels at most.
+- One behaviour per test. Names are present-tense statements ("shows ...", "rejects ...", "answers ...").
+- Tables for repeated cases: `it.each` in TypeScript, a map of cases with `t.Run` in Go.
+- Arrange, act, assert, separated by blank lines.
+- No shared mutable state: tests must pass shuffled (`go test -shuffle=on`, `vitest --sequence.shuffle`).
+- Shared Go helpers live in `helpers_test.go`; helpers used by one file stay in it.
 
 ## Layout
 - `libs/httpkit`: error envelope and code-to-status table, router (request ID, JSON log, recovery), strict JSON decoding, `/healthz` and `/readyz`, server timeouts, shutdown, `-healthcheck`.

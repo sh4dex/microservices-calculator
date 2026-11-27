@@ -2,56 +2,111 @@ import { describe, expect, it } from 'vitest'
 import { fromKeyboard, type CalcKey } from './keys'
 import { initialState, reducer } from './reducer'
 
-// Each character is a keyboard key.
-const type = (typed: string) =>
+/** Presses each character as a keyboard key and returns what is shown. */
+const enter = (typed: string) =>
   [...typed].reduce((state, char) => {
     const key = fromKeyboard(char)
     return key === null ? state : reducer(state, key)
   }, initialState).entry
 
-describe('entering a number', () => {
-  it.each([
-    ['', '0'],
-    ['7', '7'],
-    ['1234567890', '1234567890'],
-    ['0', '0'],
-    ['00', '0'],
-    ['05', '5'],
-    ['100', '100'],
-    ['.', '0.'],
-    ['.5', '0.5'],
-    ['0.05', '0.05'],
-    ['5.', '5.'],
-    ['1..2', '1.2'],
-    ['1.2.3', '1.23'],
-    [',', '0.'],
-    ['1,5', '1.5'],
-    ['1,.2', '1.2'],
-    ['12345678901234567', '1234567890123456'],
-    ['.1234567890123456', '0.123456789012345'],
-    ['1234567890123456.', '1234567890123456.'],
-    ['a1b e2-+=', '12'],
-  ])('%j shows %j', (typed, shown) => {
-    expect(type(typed)).toBe(shown)
+describe('reducer', () => {
+  describe('initial state', () => {
+    it('shows 0', () => {
+      expect(initialState.entry).toBe('0')
+    })
+  })
+
+  describe('digits', () => {
+    it.each([
+      ['7', '7'],
+      ['100', '100'],
+      ['1234567890', '1234567890'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+  })
+
+  describe('leading zeros', () => {
+    it.each([
+      ['0', '0'],
+      ['00', '0'],
+      ['05', '5'],
+      ['0.05', '0.05'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+  })
+
+  describe('decimal point', () => {
+    it.each([
+      ['.', '0.'],
+      ['.5', '0.5'],
+      ['5.', '5.'],
+      ['1..2', '1.2'],
+      ['1.2.3', '1.23'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+  })
+
+  describe('comma as decimal point', () => {
+    it.each([
+      [',', '0.'],
+      ['1,5', '1.5'],
+      ['1,.2', '1.2'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+  })
+
+  describe('16-digit limit', () => {
+    it.each([
+      ['12345678901234567', '1234567890123456'],
+      ['.1234567890123456', '0.123456789012345'],
+      ['1234567890123456.', '1234567890123456.'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+  })
+
+  describe('other characters', () => {
+    it('ignores them', () => {
+      const result = enter('a1b e2-+=')
+
+      expect(result).toBe('12')
+    })
   })
 })
 
 describe('fromKeyboard', () => {
-  it.each<[string, CalcKey | null]>([
-    ['0', '0'],
-    ['9', '9'],
-    ['.', '.'],
-    [',', '.'],
-    ['a', null],
-    ['e', null],
-    [' ', null],
-    ['Enter', null],
-    ['Shift', null],
-    ['F5', null],
-    ['10', null],
-    ['', null],
-    ['١', null],
-  ])('maps %j to %j', (key, expected) => {
-    expect(fromKeyboard(key)).toBe(expected)
+  describe('calculator keys', () => {
+    it.each<[string, CalcKey]>([
+      ['0', '0'],
+      ['9', '9'],
+      ['.', '.'],
+      [',', '.'],
+    ])('maps %j to %j', (key, expected) => {
+      const result = fromKeyboard(key)
+
+      expect(result).toBe(expected)
+    })
+  })
+
+  describe('other keys', () => {
+    it.each(['a', 'e', ' ', 'Enter', 'Shift', 'F5', '10', '', '١'])('returns null for %j', (key) => {
+      const result = fromKeyboard(key)
+
+      expect(result).toBeNull()
+    })
   })
 })

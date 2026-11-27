@@ -10,50 +10,73 @@ import (
 	"github.com/sh4dex/microservices-calculator/libs/httpkit"
 )
 
-func TestHealth(t *testing.T) {
-	failing := func(context.Context) error { return errors.New("dial redis: password=hunter2") }
-	passing := func(context.Context) error { return nil }
+var (
+	passing httpkit.Check = func(context.Context) error { return nil }
+	failing httpkit.Check = func(context.Context) error { return errors.New("dial redis: password=hunter2") }
+	hanging httpkit.Check = func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+)
 
-	for name, tc := range map[string]struct {
-		check httpkit.Check
-		ready int
-	}{
-		"no dependency":   {nil, 200},
-		"dependency up":   {passing, 200},
-		"dependency down": {failing, 503},
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := newRouter()
-			httpkit.RegisterHealth(r, tc.check)
+func getHealth(check httpkit.Check, path string) *response {
+	r := newRouter()
+	httpkit.RegisterHealth(r, check)
+	return do(r, "GET", path, "", nil)
+}
 
-			live := do(r, "GET", "/healthz", "", nil)
-			if live.Code != 200 || live.Body.String() != `{"status":"ok"}` {
-				t.Errorf("healthz = %d %s", live.Code, live.Body)
-			}
-			ready := do(r, "GET", "/readyz", "", nil)
-			if tc.ready == 200 {
-				if ready.Code != 200 || ready.Body.String() != `{"status":"ok"}` {
-					t.Errorf("readyz = %d %s", ready.Code, ready.Body)
-				}
-				return
-			}
-			assertError(t, ready, 503, "DEPENDENCY_UNAVAILABLE", "")
-			if strings.Contains(ready.Body.String(), "hunter2") {
-				t.Errorf("leaked dependency error: %s", ready.Body)
-			}
-		})
+func assertOK(t *testing.T, res *response) {
+	t.Helper()
+	if res.Code != 200 || res.Body.String() != `{"status":"ok"}` {
+		t.Errorf("got %d %s", res.Code, res.Body)
 	}
 }
 
-func TestReadyzGivesUpOnAHangingDependency(t *testing.T) {
-	r := newRouter()
-	httpkit.RegisterHealth(r, func(ctx context.Context) error {
-		<-ctx.Done()
-		return ctx.Err()
+func TestRegisterHealth(t *testing.T) {
+	t.Run("healthz answers ok whatever the dependency does", func(t *testing.T) {
+		for name, check := range map[string]httpkit.Check{
+			"no dependency":   nil,
+			"dependency up":   passing,
+			"dependency down": failing,
+		} {
+			t.Run(name, func(t *testing.T) {
+				res := getHealth(check, "/healthz")
+
+				assertOK(t, res)
+			})
+		}
 	})
-	start := time.Now()
-	assertError(t, do(r, "GET", "/readyz", "", nil), 503, "DEPENDENCY_UNAVAILABLE", "")
-	if took := time.Since(start); took > 2*time.Second {
-		t.Errorf("took %v", took)
-	}
+
+	t.Run("readyz answers ok", func(t *testing.T) {
+		for name, check := range map[string]httpkit.Check{
+			"no dependency": nil,
+			"dependency up": passing,
+		} {
+			t.Run(name, func(t *testing.T) {
+				res := getHealth(check, "/readyz")
+
+				assertOK(t, res)
+			})
+		}
+	})
+
+	t.Run("readyz answers 503 without leaking why when the dependency is down", func(t *testing.T) {
+		res := getHealth(failing, "/readyz")
+
+		assertError(t, res, 503, "DEPENDENCY_UNAVAILABLE", "")
+		if strings.Contains(res.Body.String(), "hunter2") {
+			t.Errorf("leaked dependency error: %s", res.Body)
+		}
+	})
+
+	t.Run("readyz gives up on a hanging dependency", func(t *testing.T) {
+		start := time.Now()
+
+		res := getHealth(hanging, "/readyz")
+
+		assertError(t, res, 503, "DEPENDENCY_UNAVAILABLE", "")
+		if took := time.Since(start); took > 2*time.Second {
+			t.Errorf("took %v", took)
+		}
+	})
 }

@@ -3,17 +3,31 @@ package main
 import (
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
-func TestHealthEndpoints(t *testing.T) {
-	app := newApp(slog.New(slog.NewJSONHandler(io.Discard, nil)))
-	for _, path := range []string{"/healthz", "/readyz"} {
-		res := httptest.NewRecorder()
-		app.ServeHTTP(res, httptest.NewRequest("GET", path, nil))
-		if res.Code != 200 {
-			t.Errorf("%s = %d %s", path, res.Code, res.Body)
+var quiet = slog.New(slog.NewJSONHandler(io.Discard, nil))
+
+func get(app http.Handler, path string) *httptest.ResponseRecorder {
+	res := httptest.NewRecorder()
+	app.ServeHTTP(res, httptest.NewRequest("GET", path, nil))
+	return res
+}
+
+func TestNewApp(t *testing.T) {
+	t.Run("is alive and ready without any dependency", func(t *testing.T) {
+		for _, path := range []string{"/healthz", "/readyz"} {
+			t.Run(path, func(t *testing.T) {
+				app := newApp(quiet)
+
+				res := get(app, path)
+
+				if res.Code != 200 {
+					t.Errorf("got %d %s", res.Code, res.Body)
+				}
+			})
 		}
-	}
+	})
 }

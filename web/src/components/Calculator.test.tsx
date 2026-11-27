@@ -43,6 +43,19 @@ describe('Calculator', () => {
     expect(display()).toBe('1234567890')
   })
 
+  it('drops a leading zero typed before a number: 05 shows 5', async () => {
+    const { user, display } = setup()
+    await user.keyboard('05')
+    expect(display()).toBe('5')
+  })
+
+  it('drops a leading zero clicked before a number: 05 shows 5', async () => {
+    const { user, display } = setup()
+    await user.click(button('0'))
+    await user.click(button('5'))
+    expect(display()).toBe('5')
+  })
+
   it('mixes buttons and keyboard, with a button focused', async () => {
     const { user, display } = setup()
     await user.click(button('4'))

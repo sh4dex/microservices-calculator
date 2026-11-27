@@ -82,6 +82,8 @@ Every successful calculation is appended to the Redis stream `calculations.compl
 ## History
 `GET /api/history` (session cookie) → `{"entries":[{id,expression,result,at}]}`, newest first, 50 at most, 30 min TTL restarted by writes and reads. The history service consumes the stream as group `history` (from the first event; XACK after storing; XAUTOCLAIM after 5 s; malformed events dropped; one Lua script dedupes and pushes). Variables: `REDIS_URL` (history), `EVENTS_REDIS_URL`. In the app the History button swaps the keypad for the list; choosing an entry inserts its result after an operator, `√` or `(`, otherwise replaces the expression. Enter activates the history controls.
 
+`DELETE /api/history` → 204, also when empty; the panel's "Clear history" button needs no confirmation and keeps the list if it fails.
+
 ## Status
 | Story | State |
 |---|---|
@@ -102,4 +104,5 @@ Every successful calculation is appended to the Redis stream `calculations.compl
 | S17 only live sessions calculate | Pushed, #18 closed |
 | S18 publish calculation events | Pushed, #19 closed |
 | S19 session history | Pushed, #20 closed |
-| S20 clear history | In progress |
+| S20 clear history | Pushed, #21 closed |
+| S21 exact analytics counting | In progress |

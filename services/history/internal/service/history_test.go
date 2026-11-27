@@ -28,6 +28,11 @@ func (f *fakeStore) List(_ context.Context, session string, ttl time.Duration) (
 	return f.entries, f.err
 }
 
+func (f *fakeStore) Clear(_ context.Context, session string) error {
+	f.session, f.entries = session, nil
+	return f.err
+}
+
 func TestHistory(t *testing.T) {
 	ctx := context.Background()
 	at := func(minute int) time.Time { return time.Date(2026, 11, 27, 10, minute, 0, 0, time.UTC) }
@@ -52,15 +57,26 @@ func TestHistory(t *testing.T) {
 		}
 	})
 
+	t.Run("clears the history of the session", func(t *testing.T) {
+		store := &fakeStore{entries: []service.Entry{{ID: "a"}}}
+
+		err := service.New(store).Clear(ctx, "s1")
+
+		if err != nil || store.session != "s1" || len(store.entries) != 0 {
+			t.Errorf("err = %v, store = %+v", err, store)
+		}
+	})
+
 	t.Run("reports a failing store", func(t *testing.T) {
 		down := errors.New("down")
 		history := service.New(&fakeStore{err: down})
 
 		_, listErr := history.List(ctx, "s1")
 		recordErr := history.Record(ctx, "s1", service.Entry{})
+		clearErr := history.Clear(ctx, "s1")
 
-		if !errors.Is(listErr, down) || !errors.Is(recordErr, down) {
-			t.Errorf("errors = %v, %v", listErr, recordErr)
+		if !errors.Is(listErr, down) || !errors.Is(recordErr, down) || !errors.Is(clearErr, down) {
+			t.Errorf("errors = %v, %v, %v", listErr, recordErr, clearErr)
 		}
 	})
 }

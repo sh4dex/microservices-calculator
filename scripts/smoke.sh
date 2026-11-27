@@ -69,7 +69,12 @@ for attempt in $(seq 20); do
 done
 other=$(new_session)
 [[ $(history "$other") == '{"entries":[]}' ]] || fail "another session sees: $(history "$other")"
-echo "ok: a session reads its own history only"
+deleted=$(curl -s -m 3 -o /dev/null -w '%{http_code}' -X DELETE -H "Cookie: $other" "$base/api/history")
+[[ $deleted == 204 ]] || fail "clearing an empty history answered $deleted"
+grep -q '"expression":"1+1"' <<<"$(history "$cookie")" || fail "another session's clear removed this history"
+curl -s -m 3 -o /dev/null -X DELETE -H "Cookie: $cookie" "$base/api/history"
+[[ $(history "$cookie") == '{"entries":[]}' ]] || fail "history not cleared: $(history "$cookie")"
+echo "ok: a session reads and clears its own history only"
 
 stopped=""
 trap '[[ -z $stopped ]] || docker start "$stopped" >/dev/null' EXIT

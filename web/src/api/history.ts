@@ -23,3 +23,15 @@ export async function fetchHistory(): Promise<HistoryOutcome> {
     return unavailable
   }
 }
+
+/** Removes this session's calculations. Never rejects. */
+export async function clearHistory(): Promise<HistoryOutcome> {
+  try {
+    const response = await withSession(() =>
+      fetch('/api/history', { method: 'DELETE', signal: AbortSignal.timeout(5000) }),
+    )
+    return response.ok ? { entries: [] } : unavailable
+  } catch {
+    return unavailable
+  }
+}

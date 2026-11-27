@@ -115,6 +115,34 @@ func TestRedis(t *testing.T) {
 		}
 	})
 
+	t.Run("clears only the list of the session", func(t *testing.T) {
+		add(t, "cleared", entry("cleared-1"))
+		add(t, "kept", entry("kept-1"))
+
+		err := history.Clear(ctx, "cleared")
+
+		if err != nil || len(list(t, "cleared")) != 0 || len(list(t, "kept")) != 1 {
+			t.Errorf("err = %v, cleared = %v, kept = %v", err, list(t, "cleared"), list(t, "kept"))
+		}
+	})
+
+	t.Run("does not bring back a cleared entry that is delivered again", func(t *testing.T) {
+		add(t, "redelivered", entry("again-1"))
+		_ = history.Clear(ctx, "redelivered")
+
+		add(t, "redelivered", entry("again-1"))
+
+		if got := list(t, "redelivered"); len(got) != 0 {
+			t.Errorf("got %+v", got)
+		}
+	})
+
+	t.Run("clears an empty history without complaint", func(t *testing.T) {
+		if err := history.Clear(ctx, "never-used"); err != nil {
+			t.Error(err)
+		}
+	})
+
 	t.Run("shows a session nothing of another", func(t *testing.T) {
 		add(t, "mine", entry("mine-1"))
 

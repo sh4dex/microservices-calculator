@@ -25,6 +25,7 @@ type Store interface {
 	Add(ctx context.Context, session string, entry Entry, ttl time.Duration) error
 	// List returns the entries of a session and restarts their TTL.
 	List(ctx context.Context, session string, ttl time.Duration) ([]Entry, error)
+	Clear(ctx context.Context, session string) error
 }
 
 // History records and lists the calculations of a session.
@@ -50,4 +51,12 @@ func (h *History) List(ctx context.Context, session string) ([]Entry, error) {
 	// Replicas consume in parallel, so the stored order can differ from the real one.
 	slices.SortStableFunc(entries, func(a, b Entry) int { return b.At.Compare(a.At) })
 	return entries, nil
+}
+
+// Clear removes the session's calculations.
+func (h *History) Clear(ctx context.Context, session string) error {
+	if err := h.store.Clear(ctx, session); err != nil {
+		return fmt.Errorf("clear history: %w", err)
+	}
+	return nil
 }

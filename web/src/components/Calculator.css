@@ -40,6 +40,16 @@ main {
   text-align: right;
 }
 
+.history-clear {
+  padding: 0.4rem 0.9rem;
+  font: inherit;
+  border: 0;
+  border-radius: 1rem;
+  background: #555;
+  color: inherit;
+  cursor: pointer;
+}
+
 .history ul {
   margin: 0;
   padding: 0;
@@ -76,7 +86,8 @@ main {
 }
 
 .history-toggle:focus-visible,
-.history-entry:focus-visible {
+.history-entry:focus-visible,
+.history-clear:focus-visible {
   outline: 3px solid #ff9f0a;
 }
 

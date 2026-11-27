@@ -30,6 +30,21 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      summary: Clear the history of the current session
+      responses:
+        "204":
+          description: Cleared, also when it was already empty
+        "401":
+          description: No live session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: A dependency is unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /healthz:
     get:
       summary: Liveness

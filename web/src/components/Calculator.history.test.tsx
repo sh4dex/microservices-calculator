@@ -16,10 +16,11 @@ const stubHistory = (body: unknown = { entries }, status = 200) =>
 
 const panel = () => screen.queryByRole('region', { name: 'History' })
 
-/** Opens the panel and waits for its entries. */
+/** Opens the panel and waits for the buttons of its entries. */
 const open = async (user: ReturnType<typeof setup>['user']) => {
   await user.click(button('History'))
-  return within(panel()!).findAllByRole('button')
+  const items = await within(panel()!).findAllByRole('listitem')
+  return items.map((item) => within(item).getByRole('button'))
 }
 
 describe('Calculator history', () => {
@@ -67,6 +68,63 @@ describe('Calculator history', () => {
       await user.click(button('History'))
 
       expect(await within(panel()!).findByText(text)).toBeDefined()
+    })
+  })
+
+  describe('clearing', () => {
+    /** Serves the entries and answers DELETE with the given status. */
+    const stubClear = (status: number) => {
+      const fetch = vi.fn(async (url: string, options?: RequestInit) => {
+        if (url !== '/api/history') return new Response(null, { status: 201 })
+        if (options?.method === 'DELETE') return new Response(null, { status })
+        return new Response(JSON.stringify({ entries }))
+      })
+      vi.stubGlobal('fetch', fetch)
+    }
+    const clear = () => screen.queryByRole('button', { name: 'Clear history' })
+
+    it('empties the panel', async () => {
+      stubClear(204)
+      const { user } = setup()
+      await open(user)
+
+      await user.click(clear()!)
+
+      expect(await within(panel()!).findByText('No history yet')).toBeDefined()
+      expect(within(panel()!).queryAllByRole('button')).toHaveLength(0)
+    })
+
+    it('keeps the list and says why when it fails', async () => {
+      stubClear(503)
+      const { user } = setup()
+      await open(user)
+
+      await user.click(clear()!)
+
+      expect(await within(panel()!).findByText('Service unavailable')).toBeDefined()
+      expect(within(panel()!).getByText('−30')).toBeDefined()
+    })
+
+    it('is not offered without entries', async () => {
+      stubHistory({ entries: [] })
+      const { user } = setup()
+
+      await user.click(button('History'))
+      await within(panel()!).findByText('No history yet')
+
+      expect(clear()).toBeNull()
+    })
+
+    it('does not change the calculator', async () => {
+      stubClear(204)
+      const { user, display } = setup()
+      await user.keyboard('7+')
+      await open(user)
+
+      await user.click(clear()!)
+      await within(panel()!).findByText('No history yet')
+
+      expect(display()).toBe('7+')
     })
   })
 

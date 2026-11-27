@@ -21,6 +21,14 @@ func init() { gin.SetMode(gin.TestMode) }
 type fakeHistory struct {
 	bySession map[string][]service.Entry
 	err       error
+	cleared   *[]string // sessions asked to be cleared
+}
+
+func (f fakeHistory) Clear(_ context.Context, session string) error {
+	if f.cleared != nil {
+		*f.cleared = append(*f.cleared, session)
+	}
+	return f.err
 }
 
 func (f fakeHistory) List(_ context.Context, session string) ([]service.Entry, error) {
@@ -28,9 +36,13 @@ func (f fakeHistory) List(_ context.Context, session string) ([]service.Entry, e
 }
 
 func get(history api.History, session string) *httptest.ResponseRecorder {
+	return call("GET", history, session)
+}
+
+func call(method string, history api.History, session string) *httptest.ResponseRecorder {
 	router := httpkit.NewRouter(slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	api.Register(router, history)
-	req := httptest.NewRequest("GET", "/api/history", nil)
+	req := httptest.NewRequest(method, "/api/history", nil)
 	if session != "" {
 		req.Header.Set("X-Session-ID", session)
 	}
@@ -64,4 +76,34 @@ func TestGetHistory(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDeleteHistory(t *testing.T) {
+	t.Run("clears only the caller's session and answers 204", func(t *testing.T) {
+		cleared := []string{}
+
+		res := call("DELETE", fakeHistory{cleared: &cleared}, "mine")
+
+		if res.Code != 204 || res.Body.Len() != 0 || len(cleared) != 1 || cleared[0] != "mine" {
+			t.Errorf("got %d %q, cleared %v", res.Code, res.Body, cleared)
+		}
+	})
+
+	t.Run("rejects a request without a session", func(t *testing.T) {
+		cleared := []string{}
+
+		res := call("DELETE", fakeHistory{cleared: &cleared}, "")
+
+		if res.Code != 401 || len(cleared) != 0 {
+			t.Errorf("got %d, cleared %v", res.Code, cleared)
+		}
+	})
+
+	t.Run("answers 503 when the store fails", func(t *testing.T) {
+		res := call("DELETE", fakeHistory{err: errors.New("10.0.0.7 refused")}, "mine")
+
+		if res.Code != 503 || strings.Contains(res.Body.String(), "10.0.0.7") {
+			t.Errorf("got %d %s", res.Code, res.Body)
+		}
+	})
 }

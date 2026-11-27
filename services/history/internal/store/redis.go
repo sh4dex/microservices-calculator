@@ -65,4 +65,12 @@ func (r *Redis) List(ctx context.Context, session string, ttl time.Duration) ([]
 	return entries, nil
 }
 
+// Clear removes the session's list. The seen markers stay, so a redelivered
+// event cannot bring an entry back.
+func (r *Redis) Clear(ctx context.Context, session string) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return r.client.Del(ctx, key(session)).Err()
+}
+
 func key(session string) string { return "history:" + session }

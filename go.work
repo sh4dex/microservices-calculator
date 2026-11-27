@@ -1,0 +1,9 @@
+go 1.26
+
+use (
+	./libs/httpkit
+	./services/analytics
+	./services/calculation
+	./services/history
+	./services/session
+)

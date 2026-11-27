@@ -1,0 +1,105 @@
+name: calculator
+
+services:
+  traefik:
+    image: traefik:v3.8.0
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=calculator-edge
+      - --entrypoints.web.address=:80
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [edge]
+
+  calculation:
+    build:
+      context: .
+      dockerfile: services/calculation/Dockerfile
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.calculation.rule=PathPrefix(`/api/calculations`)
+      - traefik.http.routers.calculation.entrypoints=web
+      - traefik.http.services.calculation.loadbalancer.server.port=8080
+    networks: [edge, backend]
+
+  session:
+    build:
+      context: .
+      dockerfile: services/session/Dockerfile
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.session.rule=PathPrefix(`/api/sessions`)
+      - traefik.http.routers.session.entrypoints=web
+      - traefik.http.services.session.loadbalancer.server.port=8080
+    networks: [edge, backend]
+
+  history:
+    build:
+      context: .
+      dockerfile: services/history/Dockerfile
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.history.rule=PathPrefix(`/api/history`)
+      - traefik.http.routers.history.entrypoints=web
+      - traefik.http.services.history.loadbalancer.server.port=8080
+    networks: [edge, backend]
+
+  analytics:
+    build:
+      context: .
+      dockerfile: services/analytics/Dockerfile
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.analytics.rule=PathPrefix(`/api/analytics`) || PathPrefix(`/api/status`) || PathPrefix(`/docs`)
+      - traefik.http.routers.analytics.entrypoints=web
+      - traefik.http.services.analytics.loadbalancer.server.port=8080
+    networks: [edge, backend]
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.web.rule=PathPrefix(`/`)
+      - traefik.http.routers.web.entrypoints=web
+      - traefik.http.services.web.loadbalancer.server.port=80
+    networks: [edge]
+
+  redis-sessions:
+    image: redis:8-alpine
+    networks: [backend]
+
+  redis-history:
+    image: redis:8-alpine
+    networks: [backend]
+
+  redis-events:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-events-data:/data
+    networks: [backend]
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-calculator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+      POSTGRES_DB: ${POSTGRES_DB:-analytics}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks: [backend]
+
+networks:
+  edge:
+    name: calculator-edge
+  backend:
+    internal: true
+
+volumes:
+  redis-events-data:
+  postgres-data:

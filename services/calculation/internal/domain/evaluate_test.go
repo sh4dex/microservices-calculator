@@ -32,6 +32,7 @@ func TestEvaluate(t *testing.T) {
 	}))
 	t.Run("applies signs", results(map[string]string{"-5-2-1": "-8", "5*(-3)": "-15", "5+(+2)": "7", "--5": "5", "-0": "0"}))
 	t.Run("evaluates parentheses first", results(map[string]string{"(5-8)*10": "-30", "((2+3))*4": "20"}))
+	t.Run("divides zero and by tiny numbers", results(map[string]string{"0/5": "0", "1/0.0000000000000000000000001": "10000000000000000000000000"}))
 	t.Run("ignores spaces", results(map[string]string{" 1 + 2 ": "3"}))
 
 	t.Run("rejects", func(t *testing.T) {
@@ -51,6 +52,10 @@ func TestEvaluate(t *testing.T) {
 			"a stray parenthesis":     {"1+2)", "UNBALANCED_PARENS", 3},
 			"division by zero":        {"5/0", "DIVISION_BY_ZERO", -1},
 			"a zero subexpression":    {"1/(2-2)", "DIVISION_BY_ZERO", -1},
+			"zero by zero":            {"0/0", "DIVISION_BY_ZERO", -1},
+			"a decimal zero":          {"5/0.000", "DIVISION_BY_ZERO", -1},
+			"a negative zero":         {"5/-0", "DIVISION_BY_ZERO", -1},
+			"a zero deeper inside":    {"1+(2/(3*0))*4", "DIVISION_BY_ZERO", -1},
 		} {
 			t.Run(name, func(t *testing.T) {
 				_, err := domain.Evaluate(tc.expression)

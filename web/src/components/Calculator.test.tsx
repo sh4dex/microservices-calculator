@@ -213,6 +213,22 @@ describe('Calculator', () => {
       expect(display()).toBe('5÷0')
     })
 
+    it.each([
+      ['{Backspace}2', '5÷2'],
+      ['{Escape}', '0'],
+    ])('drops the error on %j', async (keys, shown) => {
+      const body = '{"error":{"code":"DIVISION_BY_ZERO","message":"Cannot divide by zero"}}'
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 422 })))
+      const { user, display } = setup()
+      await user.keyboard('5/0=')
+      await waitFor(() => expect(screen.getByRole('alert').textContent).not.toBe(''))
+
+      await user.keyboard(keys)
+
+      expect(screen.getByRole('alert').textContent).toBe('')
+      expect(display()).toBe(shown)
+    })
+
     it('sends one request for a double equals', async () => {
       const fetch = vi.fn().mockReturnValue(new Promise(() => {}))
       vi.stubGlobal('fetch', fetch)

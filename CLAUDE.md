@@ -78,4 +78,5 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S8 `=` and incomplete operation | Pushed, #9 closed |
 | S9 evaluate `+ − × ÷` (and parentheses) | Pushed, #10 closed |
 | S10 precise API errors | Pushed, #11 closed |
-| S11 division by zero | In progress |
+| S11 division by zero | Pushed, #12 closed |
+| S12 parentheses in the API | In progress |

@@ -104,6 +104,8 @@ func TestCreateCalculation(t *testing.T) {
 			"a display symbol":                  {`{"expression":"5×3"}`, 400, "UNEXPECTED_TOKEN", 1},
 			"a stray parenthesis":               {`{"expression":"1+2)"}`, 400, "UNBALANCED_PARENS", 3},
 			"division by zero":                  {`{"expression":"5/0"}`, 422, "DIVISION_BY_ZERO", -1},
+			"zero by zero":                      {`{"expression":"0/0"}`, 422, "DIVISION_BY_ZERO", -1},
+			"a zero subexpression":              {`{"expression":"1/(2-2)"}`, 422, "DIVISION_BY_ZERO", -1},
 			"257 characters":                    {`{"expression":"` + strings.Repeat("1", 257) + `"}`, 400, "INVALID_FIELD", -1},
 			"a body over 1 MB":                  {`{"expression":"` + strings.Repeat("1", 1<<20) + `"}`, 413, "PAYLOAD_TOO_LARGE", -1},
 		} {

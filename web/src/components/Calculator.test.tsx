@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 
 // StrictMode as in main.tsx: it exposes double-registered listeners.
@@ -174,6 +174,65 @@ describe('Calculator', () => {
       await user.keyboard('{Enter}')
 
       expect(display()).toBe('5')
+    })
+  })
+
+  describe('evaluation', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    const expressionLine = () => document.querySelector('.expression')?.textContent
+    const ok = (result: string) => new Response(JSON.stringify({ result }))
+
+    it('shows the result below the expression', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('-30')))
+      const { user, display } = setup()
+
+      await user.keyboard('(5-8)*10=')
+
+      await waitFor(() => expect(display()).toBe('−30'))
+      expect(expressionLine()).toBe('(5−8)×10')
+    })
+
+    it('closes missing parentheses in the expression line', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('7')))
+      const { user } = setup()
+
+      await user.keyboard('((5+2{Enter}')
+
+      await waitFor(() => expect(expressionLine()).toBe('((5+2))'))
+    })
+
+    it('shows the error of the service', async () => {
+      const body = '{"error":{"code":"DIVISION_BY_ZERO","message":"Cannot divide by zero"}}'
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 422 })))
+      const { user, display } = setup()
+
+      await user.keyboard('5/0=')
+
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Cannot divide by zero'))
+      expect(display()).toBe('5÷0')
+    })
+
+    it('sends one request for a double equals', async () => {
+      const fetch = vi.fn().mockReturnValue(new Promise(() => {}))
+      vi.stubGlobal('fetch', fetch)
+      const { user } = setup()
+
+      await user.keyboard('5+2==')
+
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
+    it('ignores a reply that arrives after clear', async () => {
+      let reply: (response: Response) => void = () => {}
+      vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise((resolve) => (reply = resolve))))
+      const { user, display } = setup()
+      await user.keyboard('5+2={Escape}')
+
+      await act(async () => reply(ok('7')))
+
+      expect(display()).toBe('0')
+      expect(expressionLine()).toBe('')
     })
   })
 

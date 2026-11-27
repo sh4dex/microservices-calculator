@@ -1,0 +1,63 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { calculate } from './calculate'
+
+const respondWith = (status: number, body: string) => {
+  const fetch = vi.fn().mockResolvedValue(new Response(body, { status }))
+  vi.stubGlobal('fetch', fetch)
+  return fetch
+}
+
+describe('calculate', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('posts the expression as JSON', async () => {
+    const fetch = respondWith(200, '{"result":"3"}')
+
+    await calculate('1+2')
+
+    const [url, options] = fetch.mock.calls[0]
+    expect(url).toBe('/api/calculations')
+    expect(options).toMatchObject({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"expression":"1+2"}',
+    })
+  })
+
+  it('returns the result', async () => {
+    respondWith(200, '{"result":"3"}')
+
+    const outcome = await calculate('1+2')
+
+    expect(outcome).toEqual({ result: '3' })
+  })
+
+  it('returns the message of an error answer', async () => {
+    respondWith(422, '{"error":{"code":"DIVISION_BY_ZERO","message":"Cannot divide by zero"}}')
+
+    const outcome = await calculate('5/0')
+
+    expect(outcome).toEqual({ error: 'Cannot divide by zero' })
+  })
+
+  it.each([
+    ['a gateway page', 502, '<html>Bad gateway</html>'],
+    ['a success without a result', 200, '{}'],
+    ['an error without a message', 500, '{}'],
+    ['a null body', 200, 'null'],
+  ])('reports the service as unavailable on %s', async (_, status, body) => {
+    respondWith(status, body)
+
+    const outcome = await calculate('1+2')
+
+    expect(outcome).toEqual({ error: 'Service unavailable' })
+  })
+
+  it('reports the service as unavailable when the request fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+
+    const outcome = await calculate('1+2')
+
+    expect(outcome).toEqual({ error: 'Service unavailable' })
+  })
+})

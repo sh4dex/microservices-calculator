@@ -1,15 +1,18 @@
 interface Props {
   value: string
+  /** The calculated expression, shown above its result. */
+  expression?: string
   /** Closing parentheses still missing, shown faded after the value. */
-  pending: string
+  pending?: string
   /** Empty when there is nothing to report. */
-  error: string
+  error?: string
 }
 
-export function Display({ value, pending, error }: Props) {
+export function Display({ value, expression, pending, error }: Props) {
   // <output> is a live region, so screen readers announce changes.
   return (
     <>
+      <p className="expression">{expression}</p>
       <output className="display" aria-label="Display">
         {value}
         {pending && (

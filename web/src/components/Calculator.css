@@ -21,6 +21,14 @@ main {
   padding: 1rem;
 }
 
+.expression {
+  min-height: 1.5em;
+  margin: 1rem 0.5rem 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+  opacity: 0.6;
+}
+
 .display {
   display: block;
   /* A long expression wraps, so the latest input stays visible. */
@@ -28,7 +36,7 @@ main {
   text-align: right;
   font-size: clamp(1.75rem, 8vw, 2.25rem);
   font-variant-numeric: tabular-nums;
-  padding: 1.5rem 0.5rem 0;
+  padding: 0.25rem 0.5rem 0;
 }
 
 .pending {

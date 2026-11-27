@@ -1,0 +1,25 @@
+export type Outcome = { result: string } | { error: string }
+
+const unavailable: Outcome = { error: 'Service unavailable' }
+// "=" is ignored while a request is in flight, so one must never hang.
+const TIMEOUT_MS = 5000
+
+/** Asks the Calculation Service to evaluate an expression. Never rejects. */
+export async function calculate(expression: string): Promise<Outcome> {
+  try {
+    const response = await fetch('/api/calculations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expression }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+    const body = await response.json()
+    if (response.ok) {
+      return typeof body?.result === 'string' ? { result: body.result } : unavailable
+    }
+    const message = body?.error?.message
+    return typeof message === 'string' ? { error: message } : unavailable
+  } catch {
+    return unavailable
+  }
+}

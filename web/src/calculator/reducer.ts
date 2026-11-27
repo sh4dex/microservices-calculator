@@ -1,4 +1,6 @@
+import type { Outcome } from '../api/calculate'
 import type { CalcKey, Digit, Operator } from './keys'
+import { toExpression } from './serialize'
 
 export const MAX_DIGITS = 16
 export const MAX_DEPTH = 32
@@ -8,11 +10,23 @@ export interface CalcState {
   entry: string
   /** Where a "(" and its sign came from one key press, so one delete removes both. */
   pairs: number[]
-  /** "=" was pressed on an unfinished expression. */
-  invalid: boolean
+  /** What went wrong on "=", or empty. */
+  error: string
+  /** The calculation waiting for its reply. Compared by identity. */
+  request: { expression: string } | null
+  result: string | null
 }
 
-export const initialState: CalcState = { entry: '', pairs: [], invalid: false }
+export const initialState: CalcState = {
+  entry: '',
+  pairs: [],
+  error: '',
+  request: null,
+  result: null,
+}
+
+/** The reply to a request. */
+export type Answer = Outcome & { request: NonNullable<CalcState['request']> }
 
 // A sign belongs to the number that follows: it opens the expression or a parenthesis.
 const SIGN = /(?<=^|\()[+−]$/
@@ -21,19 +35,41 @@ const OPERATOR = /[+−×÷]$/
 const OPERAND_END = /[0-9.)]$/
 // Still waiting for a number. Missing ")" do not count: they are closed on "=".
 const UNFINISHED = /[+−×÷(]$/
+// Nothing to compute: at most one number with signs and parentheses.
+const LONE_NUMBER = /^[(+−]*[0-9.]*\)*$/
 
 export const openCount = (entry: string) =>
   entry.split('(').length - entry.split(')').length
 
-export function reducer(state: CalcState, key: CalcKey): CalcState {
-  if (key === 'clear') return initialState
-  if (key === '=') return { ...state, invalid: UNFINISHED.test(state.entry) }
-  const entry = next(state, key)
+export function reducer(state: CalcState, action: CalcKey | Answer): CalcState {
+  if (typeof action !== 'string') return answered(state, action)
+  if (action === 'clear') return initialState
+  if (action === '=') return equals(state)
+  const entry = next(state, action)
+  // A key that changes nothing must not cancel the calculation in flight.
+  if (entry === state.entry && state.request) return state
   // A pair lasts as long as its "(" still carries a sign.
   const pairs = state.pairs.filter((at) => /^\([+−]/.test(entry.slice(at)))
   // "(−" appended to an operator is the only way one key adds two characters like this.
-  if (key === '−' && entry === `${state.entry}(−`) pairs.push(state.entry.length)
-  return { entry, pairs, invalid: false }
+  if (action === '−' && entry === `${state.entry}(−`) pairs.push(state.entry.length)
+  return { ...initialState, entry, pairs }
+}
+
+function equals(state: CalcState): CalcState {
+  const { entry, request, result } = state
+  if (request || result !== null) return state
+  if (UNFINISHED.test(entry)) return { ...state, error: 'Invalid format' }
+  if (LONE_NUMBER.test(entry)) return state
+  const closed = entry + ')'.repeat(openCount(entry))
+  return { ...state, error: '', request: { expression: toExpression(closed) } }
+}
+
+function answered(state: CalcState, answer: Answer): CalcState {
+  // The user has moved on since this request.
+  if (answer.request !== state.request) return state
+  return 'result' in answer
+    ? { ...state, request: null, result: answer.result }
+    : { ...state, request: null, error: answer.error }
 }
 
 function next({ entry, pairs }: CalcState, key: Exclude<CalcKey, 'clear' | '='>) {

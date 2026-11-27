@@ -3,6 +3,33 @@ info:
   title: Calculation Service API
   version: 0.1.0
 paths:
+  /api/calculations:
+    post:
+      summary: Evaluate an expression
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expression]
+              additionalProperties: false
+              properties:
+                expression:
+                  type: string
+                  maxLength: 256
+                  description: Numbers with + - * / and parentheses
+                  example: (5-8)*10
+      responses:
+        "200":
+          description: The result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Calculation" }
+        "400": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
   /healthz:
     get:
       summary: Liveness
@@ -22,7 +49,32 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Status" }
 components:
+  responses:
+    Error:
+      description: The request was rejected
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    Calculation:
+      type: object
+      required: [id, expression, result]
+      properties:
+        id: { type: string, format: uuid }
+        expression: { type: string }
+        result: { type: string, description: A string so that no precision is lost }
+    Error:
+      type: object
+      required: [error, requestId]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            position: { type: integer }
+        requestId: { type: string }
     Status:
       type: object
       required: [status]

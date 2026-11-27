@@ -38,8 +38,8 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 
 ## Layout
 - `libs/httpkit`: error envelope and code-to-status table, router (request ID, JSON log, recovery), strict JSON decoding, `/healthz` and `/readyz`, server timeouts, shutdown, `-healthcheck`.
-- `services/{calculation,session,history,analytics}`: `cmd/server` wires each service; `internal/` packages are still empty.
-- `web/src`: `calculator/` pure key mapping and reducer, `hooks/useKeyboard`, `components/`.
+- `services/{calculation,session,history,analytics}`: `cmd/server` wires each service. Calculation has `internal/{domain,service,http}`; other `internal/` packages are still empty.
+- `web/src`: `calculator/` pure key mapping, reducer and serializer, `api/`, `hooks/useKeyboard`, `components/`.
 - `compose.yaml`: Traefik routing is in labels; health routers need a higher priority than path-prefix routers.
 
 ## Conventions
@@ -58,7 +58,13 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - Missing `)` are shown faded after the expression; they are not part of the state.
 - `⌫`/Backspace undoes one key press: a `(−` added by a single minus goes as one (the reducer records it in `pairs`). `AC`/Esc clears.
 - `=`/Enter on an expression ending in an operator, sign or `(` shows "Invalid format". The next key clears the message and applies to the kept expression. Enter never clicks the focused button.
-- `=` on anything else does nothing yet: evaluation is S9, auto-closing `)` is S12, `%` is S14.
+- `=` closes missing `)` and sends the expression; a lone number does nothing. Ignored while in flight or on a result.
+- The result shows below the expression. The next editing key returns to the expression (S13 will chain from the result).
+- Failures show the service's message, or "Service unavailable"; the expression is kept and `=` retries.
+- Not built: `%` (S14).
+
+## API
+`POST /api/calculations {"expression"}` → 200 `{id,expression,result}` (result is a string). 256 characters at most. Accepts `+ - * / ( )` and spaces; division keeps 20 decimal places. Errors: `INCOMPLETE_EXPRESSION`, `UNEXPECTED_TOKEN`, `UNBALANCED_PARENS` (400, with position), `INVALID_FIELD` (400), `DIVISION_BY_ZERO` (422).
 
 ## Status
 | Story | State |
@@ -69,4 +75,5 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S6 Backspace, AC, Esc | Pushed, #7 closed |
 | S7 parentheses | Pushed, #8 closed |
 | S8 `=` and incomplete operation | Pushed, #9 closed |
-| S9 evaluate `+ − × ÷` | In progress |
+| S9 evaluate `+ − × ÷` (and parentheses) | Pushed, #10 closed |
+| S10 precise API errors | In progress |

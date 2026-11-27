@@ -43,3 +43,28 @@ describe('openSession', () => {
     await expect(openSession()).resolves.toBeUndefined()
   })
 })
+
+describe('renewSession', () => {
+  beforeEach(() => vi.resetModules())
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('asks for another session, which openSession then shares', async () => {
+    const fetch = stubFetch()
+    const { openSession, renewSession } = await load()
+    await openSession()
+
+    await renewSession()
+    await openSession()
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks once for requests that expire together', async () => {
+    const fetch = stubFetch()
+    const { renewSession } = await load()
+
+    await Promise.all([renewSession(), renewSession()])
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+})

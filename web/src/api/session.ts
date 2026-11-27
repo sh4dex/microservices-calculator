@@ -14,3 +14,15 @@ export function openSession(): Promise<void> {
   )
   return opened
 }
+
+let renewal: Promise<void> | undefined
+
+/** Replaces an expired session. Callers that expire together share one request. */
+export function renewSession(): Promise<void> {
+  renewal ??= (async () => {
+    opened = undefined
+    await openSession()
+    renewal = undefined
+  })()
+  return renewal
+}

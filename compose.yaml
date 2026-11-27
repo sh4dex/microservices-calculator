@@ -43,6 +43,9 @@ services:
       - traefik.enable=true
       # Retries only requests that got no connection to a replica.
       - traefik.http.middlewares.retry.retry.attempts=3
+      # Asks the session service before a protected route, and overwrites any client X-Session-ID.
+      - traefik.http.middlewares.session-auth.forwardauth.address=http://session:8080/auth
+      - traefik.http.middlewares.session-auth.forwardauth.authResponseHeaders=X-Session-ID
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks: [edge]
@@ -56,7 +59,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.calculation.rule=PathPrefix(`/api/calculations`)
       - traefik.http.routers.calculation.entrypoints=web
-      - traefik.http.routers.calculation.middlewares=retry
+      - traefik.http.routers.calculation.middlewares=retry,session-auth
       - traefik.http.services.calculation.loadbalancer.server.port=8080
       - traefik.http.routers.calculation.service=calculation
       - traefik.http.routers.calculation-health.rule=Path(`/api/calculations/healthz`)
@@ -107,7 +110,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.history.rule=PathPrefix(`/api/history`)
       - traefik.http.routers.history.entrypoints=web
-      - traefik.http.routers.history.middlewares=retry
+      - traefik.http.routers.history.middlewares=retry,session-auth
       - traefik.http.services.history.loadbalancer.server.port=8080
       - traefik.http.routers.history.service=history
       - traefik.http.routers.history-health.rule=Path(`/api/history/healthz`)

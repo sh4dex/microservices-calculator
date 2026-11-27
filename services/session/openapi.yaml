@@ -20,6 +20,28 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /auth:
+    get:
+      summary: Check a session (gateway only, not published)
+      description: Called by the gateway before calculation and history routes. Restarts the 30 minute TTL.
+      parameters:
+        - { in: cookie, name: session, required: true, schema: { type: string, pattern: "^[0-9a-f]{32}$" } }
+      responses:
+        "200":
+          description: The session is live
+          headers:
+            X-Session-ID:
+              schema: { type: string }
+        "401":
+          description: No live session (SESSION_EXPIRED)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: A dependency is unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /healthz:
     get:
       summary: Liveness

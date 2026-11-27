@@ -17,9 +17,13 @@ for service in $(docker compose config --services); do
 done
 echo "ok: every container is healthy"
 
+# A session cookie for the routes behind ForwardAuth. curl drops Secure cookies over http, so it is sent by hand.
+new_session() { curl -s -m 3 -i -X POST "$base/api/sessions" | sed -nE 's/^[Ss]et-[Cc]ookie: (session=[0-9a-f]+).*/\1/p'; }
+calculate() { curl -s -m 3 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' "$@" -d '{"expression":"1+1"}' "$base/api/calculations" || true; }
+
 pages="/ /api/calculations/healthz /api/sessions/healthz /api/history/healthz /api/analytics/healthz"
 # A JSON 404 proves the path reaches a Go service and not the web app.
-unknown="/api/calculations/nope /api/sessions/nope /api/history/nope /api/analytics/nope /api/status /docs"
+unknown="/api/sessions/nope /api/analytics/nope /api/status /docs"
 unrouted() {
   for path in $pages; do [[ $(status "$path") == 200 ]] || { echo "$path"; return; }; done
   for path in $unknown; do curl -s -m 3 "$base$path" | grep -q '"code":"NOT_FOUND"' || { echo "$path"; return; }; done
@@ -33,6 +37,19 @@ for attempt in $(seq 20); do
 done
 echo "ok: every route reaches its target"
 
+[[ $(calculate) == 401 ]] || fail "a calculation without a cookie answered $(calculate)"
+[[ $(calculate -H 'Cookie: session=0123456789abcdef0123456789abcdef') == 401 ]] || fail "an unknown session was accepted"
+[[ $(calculate -H 'X-Session-ID: 0123456789abcdef0123456789abcdef') == 401 ]] || fail "a client header was accepted as a session"
+for path in /api/history /api/calculations/nope; do [[ $(status "$path") == 401 ]] || fail "$path is open without a session"; done
+if curl -s -m 3 "$base/auth" | grep -q SESSION_EXPIRED; then fail "/auth is public"; fi
+cookie=$(new_session)
+[[ -n $cookie ]] || fail "no session cookie"
+[[ $(calculate -H "Cookie: $cookie") == 200 ]] || fail "a live session was refused: $(calculate -H "Cookie: $cookie")"
+for path in /api/history/nope /api/calculations/nope; do
+  curl -s -m 3 -H "Cookie: $cookie" "$base$path" | grep -q '"code":"NOT_FOUND"' || fail "$path does not reach a service"
+done
+echo "ok: only live sessions reach calculations and history"
+
 stopped=""
 trap '[[ -z $stopped ]] || docker start "$stopped" >/dev/null' EXIT
 for pair in calculation:/api/calculations/healthz session:/api/sessions/healthz history:/api/history/healthz analytics:/api/analytics/healthz web:/; do
@@ -44,6 +61,11 @@ for pair in calculation:/api/calculations/healthz session:/api/sessions/healthz 
   for i in $(seq 60); do
     code=$(status "$path")
     [[ $code == 200 ]] || { wait $stopping; fail "$path answered $code while a $service replica stopped (request $i)"; }
+    # Every calculation also asks the session service.
+    if [[ $service == session ]]; then
+      code=$(calculate -H "Cookie: $cookie")
+      [[ $code == 200 ]] || { wait $stopping; fail "a calculation answered $code while a session replica stopped (request $i)"; }
+    fi
     read -rt 0.1 <> <(:) || true
   done
   wait $stopping

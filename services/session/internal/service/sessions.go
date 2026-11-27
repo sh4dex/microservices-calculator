@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"regexp"
 	"time"
 )
 
@@ -15,7 +16,11 @@ const ttl = 30 * time.Minute
 // Store keeps live sessions until their TTL runs out.
 type Store interface {
 	Save(ctx context.Context, id string, ttl time.Duration) error
+	Refresh(ctx context.Context, id string, ttl time.Duration) (bool, error)
 }
+
+// The shape of the ids Create makes.
+var validID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // Sessions opens anonymous sessions.
 type Sessions struct{ store Store }
@@ -32,4 +37,17 @@ func (s *Sessions) Create(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("save session: %w", err)
 	}
 	return id, nil
+}
+
+// Refresh extends a live session and reports whether there was one.
+func (s *Sessions) Refresh(ctx context.Context, id string) (bool, error) {
+	// The id comes from the client: only a well formed one reaches the store.
+	if !validID.MatchString(id) {
+		return false, nil
+	}
+	live, err := s.store.Refresh(ctx, id, ttl)
+	if err != nil {
+		return false, fmt.Errorf("refresh session: %w", err)
+	}
+	return live, nil
 }

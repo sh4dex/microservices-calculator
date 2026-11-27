@@ -35,6 +35,29 @@ func TestRedis(t *testing.T) {
 	client := startRedis(t)
 	ctx := context.Background()
 
+	t.Run("Refresh", func(t *testing.T) {
+		t.Run("resets the TTL of an existing session", func(t *testing.T) {
+			sessions := store.NewRedis(client)
+			_ = sessions.Save(ctx, "refresh-check", time.Second)
+
+			live, err := sessions.Refresh(ctx, "refresh-check", 30*time.Minute)
+
+			ttl, ttlErr := client.TTL(ctx, "session:refresh-check").Result()
+			if !live || err != nil || ttlErr != nil || ttl <= 29*time.Minute {
+				t.Errorf("live = %v, ttl = %v, errors = %v, %v", live, ttl, err, ttlErr)
+			}
+		})
+
+		t.Run("creates nothing for an unknown session", func(t *testing.T) {
+			live, err := store.NewRedis(client).Refresh(ctx, "absent", time.Minute)
+
+			found, existsErr := client.Exists(ctx, "session:absent").Result()
+			if live || err != nil || existsErr != nil || found != 0 {
+				t.Errorf("live = %v, found = %d, errors = %v, %v", live, found, err, existsErr)
+			}
+		})
+	})
+
 	t.Run("Save", func(t *testing.T) {
 		t.Run("creates the key session:{id}", func(t *testing.T) {
 			err := store.NewRedis(client).Save(ctx, "key-check", time.Minute)

@@ -49,6 +49,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - Errors: `{"error":{"code","message","position?"},"requestId"}`. A new code needs a status in `libs/httpkit/errors.go`; unlisted codes answer 500.
 - Readiness checks only a service's critical dependency; container healthchecks probe liveness.
 - Calculator logic stays pure and outside components.
+- `/api/calculations` and `/api/history` need a live `session` cookie: Traefik ForwardAuth calls Session `/auth` (not published), which refreshes the 30 min TTL and sets `X-Session-ID`. Without it: 401 `SESSION_EXPIRED`. The web app renews the session and retries once.
 
 ## Input rules
 - Keys: `*` and `x` type `×`, `/` types `÷`, `-` types `−`, `,` types `.`, `r` types `√`; `^` and `%` as is.
@@ -90,5 +91,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S12 parentheses in the API | Pushed, #13 closed |
 | S13 continue from a result, recover | Pushed, #14 closed |
 | S14 power, square root, percent | Pushed, #15 closed |
-| S15 limits and formatting | Pushed; live check pending, #16 open |
-| S16 anonymous session | Implemented, uncommitted, awaiting review, #17 open |
+| S15 limits and formatting | Pushed, #16 closed |
+| S16 anonymous session | Pushed, #17 closed |
+| S17 only live sessions calculate | Pushed, #18 closed |
+| S18 publish calculation events | In progress |

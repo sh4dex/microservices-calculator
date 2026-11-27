@@ -22,5 +22,14 @@ func NewRedis(client *redis.Client) *Redis { return &Redis{client: client} }
 func (r *Redis) Save(ctx context.Context, id string, ttl time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return r.client.Set(ctx, "session:"+id, 1, ttl).Err()
+	return r.client.Set(ctx, key(id), 1, ttl).Err()
 }
+
+// Refresh restarts the TTL of a live session in one step, and reports whether it was live.
+func (r *Redis) Refresh(ctx context.Context, id string, ttl time.Duration) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return r.client.Expire(ctx, key(id), ttl).Result()
+}
+
+func key(id string) string { return "session:" + id }

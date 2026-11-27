@@ -61,6 +61,39 @@ describe('calculate', () => {
     expect(outcome).toEqual({ error: 'Service unavailable' })
   })
 
+  describe('with an expired session', () => {
+    const expired = () =>
+      new Response('{"error":{"code":"SESSION_EXPIRED","message":"Your session has expired"}}', { status: 401 })
+
+    /** Answers calculations in turn and sessions apart; returns the URLs asked. */
+    const answerInTurn = (...answers: Response[]) => {
+      const asked: string[] = []
+      vi.stubGlobal('fetch', async (url: string) => {
+        asked.push(url)
+        return url === '/api/sessions' ? new Response(null, { status: 201 }) : answers.shift()!
+      })
+      return asked
+    }
+
+    it('opens a new session and sends the expression again', async () => {
+      const asked = answerInTurn(expired(), new Response('{"result":"3"}'))
+
+      const outcome = await calculate('1+2')
+
+      expect(outcome).toEqual({ result: '3' })
+      expect(asked).toEqual(['/api/calculations', '/api/sessions', '/api/calculations'])
+    })
+
+    it('retries only once', async () => {
+      const asked = answerInTurn(expired(), expired())
+
+      const outcome = await calculate('1+2')
+
+      expect(outcome).toEqual({ error: 'Your session has expired' })
+      expect(asked).toHaveLength(3)
+    })
+  })
+
   it('reports the service as unavailable when the request fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
 

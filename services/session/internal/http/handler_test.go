@@ -19,13 +19,29 @@ import (
 func init() { gin.SetMode(gin.TestMode) }
 
 type fakeSessions struct {
-	id  string
+	id  string // the session Create opens and Refresh knows
 	err error
 }
 
 func (f fakeSessions) Create(context.Context) (string, error) { return f.id, f.err }
 
-func post(sessions api.Creator) *httptest.ResponseRecorder {
+func (f fakeSessions) Refresh(_ context.Context, id string) (bool, error) {
+	return f.err == nil && id == f.id, f.err
+}
+
+func authorize(sessions api.Sessions, headers map[string]string) *httptest.ResponseRecorder {
+	router := httpkit.NewRouter(slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	api.Register(router, sessions)
+	req := httptest.NewRequest("GET", "/auth", nil)
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, req)
+	return res
+}
+
+func post(sessions api.Sessions) *httptest.ResponseRecorder {
 	router := httpkit.NewRouter(slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	api.Register(router, sessions)
 	res := httptest.NewRecorder()
@@ -88,5 +104,52 @@ func TestCreateSession(t *testing.T) {
 				t.Errorf("Set-Cookie = %q", got)
 			}
 		})
+	})
+}
+
+func TestAuthorize(t *testing.T) {
+	live := fakeSessions{id: "abc123"}
+
+	t.Run("names the session of a valid cookie", func(t *testing.T) {
+		res := authorize(live, map[string]string{"Cookie": "session=abc123"})
+
+		if res.Code != 200 || res.Header().Get("X-Session-ID") != "abc123" {
+			t.Errorf("got %d %q %s", res.Code, res.Header().Get("X-Session-ID"), res.Body)
+		}
+	})
+
+	t.Run("ignores a session id sent by the client", func(t *testing.T) {
+		res := authorize(live, map[string]string{"Cookie": "session=abc123", "X-Session-ID": "someone-else"})
+
+		if got := res.Header().Get("X-Session-ID"); got != "abc123" {
+			t.Errorf("X-Session-ID = %q", got)
+		}
+	})
+
+	t.Run("answers 401 SESSION_EXPIRED", func(t *testing.T) {
+		for name, headers := range map[string]map[string]string{
+			"without a cookie":            {},
+			"with an empty cookie":        {"Cookie": "session="},
+			"with another cookie":         {"Cookie": "theme=dark"},
+			"with an expired session":     {"Cookie": "session=gone"},
+			"with only the client header": {"X-Session-ID": "abc123"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				res := authorize(live, headers)
+
+				if res.Code != 401 || !strings.Contains(res.Body.String(), `"code":"SESSION_EXPIRED"`) ||
+					res.Header().Get("X-Session-ID") != "" {
+					t.Errorf("got %d %s", res.Code, res.Body)
+				}
+			})
+		}
+	})
+
+	t.Run("answers 503 when the store fails", func(t *testing.T) {
+		res := authorize(fakeSessions{err: errors.New("10.0.0.7 refused")}, map[string]string{"Cookie": "session=abc123"})
+
+		if res.Code != 503 || strings.Contains(res.Body.String(), "10.0.0.7") {
+			t.Errorf("got %d %s", res.Code, res.Body)
+		}
 	})
 }

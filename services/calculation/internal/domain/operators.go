@@ -5,6 +5,7 @@ import "github.com/shopspring/decimal"
 const divisionPrecision = 20
 
 type operator struct {
+	name       string // the stable name analytics counts it by
 	precedence int
 	apply      func(left, right decimal.Decimal) (decimal.Decimal, error)
 }
@@ -12,10 +13,10 @@ type operator struct {
 // binary is the registry of left associative operators: a new one is a new entry.
 // "^" binds tighter than a sign and associates to the right, so the parser has it.
 var binary = map[byte]operator{
-	'+': {1, func(l, r decimal.Decimal) (decimal.Decimal, error) { return l.Add(r), nil }},
-	'-': {1, func(l, r decimal.Decimal) (decimal.Decimal, error) { return l.Sub(r), nil }},
-	'*': {2, func(l, r decimal.Decimal) (decimal.Decimal, error) { return l.Mul(r), nil }},
-	'/': {2, divide},
+	'+': {"plus", 1, func(l, r decimal.Decimal) (decimal.Decimal, error) { return l.Add(r), nil }},
+	'-': {"minus", 1, func(l, r decimal.Decimal) (decimal.Decimal, error) { return l.Sub(r), nil }},
+	'*': {"multiplication", 2, func(l, r decimal.Decimal) (decimal.Decimal, error) { return l.Mul(r), nil }},
+	'/': {"division", 2, divide},
 }
 
 func divide(l, r decimal.Decimal) (decimal.Decimal, error) {

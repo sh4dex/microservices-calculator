@@ -16,13 +16,22 @@ func countDigits(number string) int {
 // node is a parsed expression.
 type node interface {
 	eval() (decimal.Decimal, error)
+	// count adds one for every operator in the expression.
+	count(operators map[string]int)
 }
 
 type number struct{ value decimal.Decimal }
 
+func (number) count(map[string]int) {}
+
 func (n number) eval() (decimal.Decimal, error) { return n.value, nil }
 
 type negation struct{ of node }
+
+func (n negation) count(operators map[string]int) {
+	operators["negation"]++
+	n.of.count(operators)
+}
 
 func (n negation) eval() (decimal.Decimal, error) {
 	value, err := n.of.eval()
@@ -30,6 +39,11 @@ func (n negation) eval() (decimal.Decimal, error) {
 }
 
 type root struct{ of node }
+
+func (r root) count(operators map[string]int) {
+	operators["sqrt"]++
+	r.of.count(operators)
+}
 
 func (r root) eval() (decimal.Decimal, error) {
 	value, err := r.of.eval()
@@ -41,6 +55,11 @@ func (r root) eval() (decimal.Decimal, error) {
 
 type percent struct{ of node }
 
+func (p percent) count(operators map[string]int) {
+	operators["percentage"]++
+	p.of.count(operators)
+}
+
 func (p percent) eval() (decimal.Decimal, error) {
 	value, err := p.of.eval()
 	return value.Shift(-2), err
@@ -50,6 +69,12 @@ func (p percent) eval() (decimal.Decimal, error) {
 type group struct{ node }
 
 type exponentiation struct{ base, exponent node }
+
+func (e exponentiation) count(operators map[string]int) {
+	operators["power"]++
+	e.base.count(operators)
+	e.exponent.count(operators)
+}
 
 func (e exponentiation) eval() (decimal.Decimal, error) {
 	base, err := e.base.eval()
@@ -70,6 +95,12 @@ type operation struct {
 	additive bool
 }
 
+func (o operation) count(operators map[string]int) {
+	operators[o.operator.name]++
+	o.left.count(operators)
+	o.right.count(operators)
+}
+
 func (o operation) eval() (decimal.Decimal, error) {
 	left, err := o.left.eval()
 	if err != nil {
@@ -85,19 +116,22 @@ func (o operation) eval() (decimal.Decimal, error) {
 	return o.operator.apply(left, right)
 }
 
-// Evaluate returns the result of an expression written with + - * / ^ √ % ( ).
-func Evaluate(expression string) (string, error) {
+// Evaluate returns the result of an expression written with + - * / ^ √ % ( ),
+// and how many times each operator appears in it.
+func Evaluate(expression string) (string, map[string]int, error) {
 	parsed, err := parse(expression)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	value, err := parsed.eval()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	result := value.String()
 	if countDigits(result) > maxResultDigits {
-		return "", ErrResultTooLarge
+		return "", nil, ErrResultTooLarge
 	}
-	return result, nil
+	operators := map[string]int{}
+	parsed.count(operators)
+	return result, operators, nil
 }

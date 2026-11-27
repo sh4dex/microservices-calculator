@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Starts the stack and checks it through the gateway. It leaves the stack running.
 set -euo pipefail
+# A command that fails without its own message would otherwise end the run silently.
+trap 'echo "FAIL: line $LINENO exited $?: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 base="http://localhost:${HTTP_PORT:-80}"
 replicated="calculation session history analytics web"
@@ -49,6 +51,14 @@ for path in /api/history/nope /api/calculations/nope; do
   curl -s -m 3 -H "Cookie: $cookie" "$base$path" | grep -q '"code":"NOT_FOUND"' || fail "$path does not reach a service"
 done
 echo "ok: only live sessions reach calculations and history"
+
+# The published event must carry the cookie's session, whatever header the client sends.
+[[ $(calculate -H "Cookie: $cookie" -H 'X-Session-ID: spoofed') == 200 ]] || fail "calculation with a spoofed header failed"
+event=$(docker compose exec -T redis-events redis-cli --raw XREVRANGE calculations.completed + - COUNT 1)
+grep -qx "${cookie#session=}" <<<"$event" || fail "the last event does not carry the cookie's session"
+grep -qx '{"plus":1}' <<<"$event" || fail "the last event does not carry the operator counts"
+if grep -qx spoofed <<<"$event"; then fail "a client X-Session-ID reached the service"; fi
+echo "ok: calculations are published for the session of the cookie"
 
 stopped=""
 trap '[[ -z $stopped ]] || docker start "$stopped" >/dev/null' EXIT

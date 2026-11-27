@@ -1,6 +1,7 @@
 package http_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -12,15 +13,29 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sh4dex/microservices-calculator/libs/httpkit"
 	api "github.com/sh4dex/microservices-calculator/services/calculation/internal/http"
+	"github.com/sh4dex/microservices-calculator/services/calculation/internal/service"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
 
-func send(contentType, body string) *httptest.ResponseRecorder {
+// recorder keeps the session id of the events published during a test.
+type recorder struct{ sessions []string }
+
+func (r *recorder) Publish(_ context.Context, event service.Event) error {
+	r.sessions = append(r.sessions, event.SessionID)
+	return nil
+}
+
+var published = &recorder{}
+
+func send(contentType, body string, session ...string) *httptest.ResponseRecorder {
 	router := httpkit.NewRouter(slog.New(slog.NewJSONHandler(io.Discard, nil)))
-	api.Register(router)
+	api.Register(router, service.New(published, slog.New(slog.NewJSONHandler(io.Discard, nil))))
 	req := httptest.NewRequest("POST", "/api/calculations", strings.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
+	for _, id := range session {
+		req.Header.Set("X-Session-ID", id)
+	}
 	res := httptest.NewRecorder()
 	router.ServeHTTP(res, req)
 	return res
@@ -78,6 +93,16 @@ func TestCreateCalculation(t *testing.T) {
 
 		if !uuid.MatchString(first.ID) || first.ID == second.ID {
 			t.Errorf("ids = %q, %q", first.ID, second.ID)
+		}
+	})
+
+	t.Run("publishes it for the session named by the gateway", func(t *testing.T) {
+		published.sessions = nil
+
+		send("application/json", `{"expression":"1+1"}`, "session-42")
+
+		if len(published.sessions) != 1 || published.sessions[0] != "session-42" {
+			t.Errorf("published for %v", published.sessions)
 		}
 	})
 

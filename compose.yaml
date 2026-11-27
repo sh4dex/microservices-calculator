@@ -55,6 +55,9 @@ services:
     build:
       context: .
       dockerfile: services/calculation/Dockerfile
+    environment:
+      # Events for history and analytics. Calculating works without it, so nothing waits for it.
+      REDIS_URL: redis://redis-events:6379
     labels:
       - traefik.enable=true
       - traefik.http.routers.calculation.rule=PathPrefix(`/api/calculations`)

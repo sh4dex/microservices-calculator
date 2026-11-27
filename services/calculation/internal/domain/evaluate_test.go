@@ -2,6 +2,7 @@ package domain_test
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ func TestEvaluate(t *testing.T) {
 		return func(t *testing.T) {
 			for expression, want := range cases {
 				t.Run(expression, func(t *testing.T) {
-					got, err := domain.Evaluate(expression)
+					got, _, err := domain.Evaluate(expression)
 
 					if err != nil || got != want {
 						t.Errorf("got %q, %v; want %q", got, err, want)
@@ -49,7 +50,7 @@ func TestEvaluate(t *testing.T) {
 		"10^999": "1" + strings.Repeat("0", 999),
 	}))
 	t.Run("reuses a power longer than float64 can hold", func(t *testing.T) {
-		got, err := domain.Evaluate("(9^999)^1-9^999")
+		got, _, err := domain.Evaluate("(9^999)^1-9^999")
 
 		if err != nil || got != "0" {
 			t.Errorf("got %q, %v", got, err)
@@ -60,7 +61,7 @@ func TestEvaluate(t *testing.T) {
 	t.Run("rejects a tower of powers within a second", func(t *testing.T) {
 		start := time.Now()
 
-		_, err := domain.Evaluate("9^9^9")
+		_, _, err := domain.Evaluate("9^9^9")
 
 		if !errors.Is(err, domain.ErrResultTooLarge) || time.Since(start) > time.Second {
 			t.Errorf("err = %v after %v", err, time.Since(start))
@@ -126,7 +127,7 @@ func TestEvaluate(t *testing.T) {
 			"a zero deeper inside":           {"1+(2/(3*0))*4", "DIVISION_BY_ZERO", -1},
 		} {
 			t.Run(name, func(t *testing.T) {
-				_, err := domain.Evaluate(tc.expression)
+				_, _, err := domain.Evaluate(tc.expression)
 
 				var got *domain.Error
 				if !errors.As(err, &got) || got.Code != tc.code {
@@ -139,4 +140,28 @@ func TestEvaluate(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestEvaluateCountsOperators(t *testing.T) {
+	for expression, want := range map[string]map[string]int{
+		"5":                {},
+		"-5-2-1":           {"negation": 1, "minus": 2},
+		"5-3-1":            {"minus": 2},
+		"(5-8)*10":         {"minus": 1, "multiplication": 1},
+		"50+10%":           {"plus": 1, "percentage": 1},
+		"8/4/2":            {"division": 2},
+		"√√16^2":           {"sqrt": 2, "power": 1},
+		"--5":              {"negation": 2},
+		"+5+(+2)":          {"plus": 1},
+		"((1))":            {},
+		"(10%)+5*-(2^-√4)": {"percentage": 1, "plus": 1, "multiplication": 1, "negation": 2, "power": 1, "sqrt": 1},
+	} {
+		t.Run(expression, func(t *testing.T) {
+			_, got, err := domain.Evaluate(expression)
+
+			if err != nil || !maps.Equal(got, want) {
+				t.Errorf("got %v, %v; want %v", got, err, want)
+			}
+		})
+	}
 }

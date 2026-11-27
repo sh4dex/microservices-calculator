@@ -23,7 +23,7 @@ func FuzzEvaluate(f *testing.F) {
 			t.Skip()
 		}
 
-		result, err := domain.Evaluate(expression)
+		result, _, err := domain.Evaluate(expression)
 
 		var domainErr *domain.Error
 		switch {

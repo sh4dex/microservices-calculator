@@ -14,11 +14,11 @@ import (
 const maxExpression = 256
 
 // Register adds the calculation routes.
-func Register(router gin.IRoutes) {
-	router.POST("/api/calculations", create)
+func Register(router gin.IRoutes, calculator *service.Calculator) {
+	router.POST("/api/calculations", func(c *gin.Context) { create(c, calculator) })
 }
 
-func create(c *gin.Context) {
+func create(c *gin.Context, calculator *service.Calculator) {
 	var request struct {
 		Expression *string `json:"expression"`
 	}
@@ -34,7 +34,8 @@ func create(c *gin.Context) {
 		invalidField(c, `"expression" is longer than 256 characters`)
 		return
 	}
-	calculation, err := service.Calculate(*request.Expression)
+	// The gateway sets this header from the session cookie.
+	calculation, err := calculator.Calculate(c.Request.Context(), c.GetHeader("X-Session-ID"), *request.Expression)
 	if err != nil {
 		httpkit.WriteError(c, err)
 		return

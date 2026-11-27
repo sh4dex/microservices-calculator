@@ -76,6 +76,9 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 
 `POST /api/sessions` (no body) → 201, empty body, cookie `session` (32 hex characters; `HttpOnly; Secure; SameSite=Strict; Path=/`, no Max-Age or Expires). Stored in Redis as `session:{id}` for 30 minutes. Redis down or silent for 2 s: 503 `DEPENDENCY_UNAVAILABLE`. The web app asks once per page load and ignores a failure.
 
+## Events
+Every successful calculation is appended to the Redis stream `calculations.completed` (`redis-events`, about 10,000 entries): `id, sessionId, expression, result, operators` (JSON name→count)`, at` (RFC 3339). Names: `plus, minus, multiplication, division, power, sqrt, percentage, negation`; a leading `+` and parentheses are not counted. Publishing waits 500 ms at most; a failure is logged, the event is lost and the user still gets the result.
+
 ## Status
 | Story | State |
 |---|---|
@@ -94,4 +97,5 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S15 limits and formatting | Pushed, #16 closed |
 | S16 anonymous session | Pushed, #17 closed |
 | S17 only live sessions calculate | Pushed, #18 closed |
-| S18 publish calculation events | In progress |
+| S18 publish calculation events | Pushed, #19 closed |
+| S19 session history | In progress |

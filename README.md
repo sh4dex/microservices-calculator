@@ -76,6 +76,10 @@ for s in calculation session history analytics web; do docker compose build "$s"
 
 > **Use `localhost`, or put HTTPS in front.** The session cookie is `Secure`. Browsers accept it over plain HTTP only on `localhost`, so opening the app through another host name or IP over HTTP makes every calculation answer "session expired".
 
+To try it on an Android phone without HTTPS, connect it by USB with USB debugging on, start the stack with `HTTP_PORT=8088`, run `adb reverse tcp:8088 tcp:8088` and open `http://localhost:8088` on the phone.
+
+The database password defaults to `local-dev-only`. Set `POSTGRES_PASSWORD` before the first start for anything other than local use; changing it later does not update an existing database volume.
+
 ## Using the calculator
 
 - Type or click. `*` or `x` gives `×`, `/` gives `÷`, `r` gives `√`, `,` counts as `.`. `=` or Enter calculates, Backspace deletes, Esc clears.
@@ -85,6 +89,7 @@ for s in calculation session history analytics web; do docker compose build "$s"
 - After a result, an operator continues from it and a digit starts anew.
 - `50+10%` is 55 and `50−10%` is 45 (a share of the left side). Elsewhere `b%` is b/100.
 - `−2^2` is −4. Results show 16 significant digits, in exponent form when very large or small; the calculation continues with the full value.
+- Keys sink when pressed, a result rises into place and an error shakes. These animations are off when the device asks for reduced motion.
 - **History** shows this session's calculations; choosing one inserts its result. A reload starts a new session with an empty history.
 
 ## API
@@ -102,7 +107,9 @@ Interactive documentation: **http://localhost/docs** (Swagger UI, loaded from un
 | `GET /api/status` | `{status, services}`; 200 even when degraded | |
 | `GET /api/<name>/healthz`, `/api/<name>/openapi.yaml` | liveness and spec; `<name>` is `calculations`, `sessions`, `history` or `analytics` | |
 
-Expressions use `+ - * / ^ √ % ( )`, digits, points and spaces: 1100 characters and 32 nested parentheses at most. Results are strings, so no precision is lost, and at most 1000 digits long.
+Expressions use `+ - * / ^ √ % ( )`, digits, points and spaces: 1100 characters and 32 nested parentheses at most. Results are strings, so no precision is lost, and at most 1000 digits long. To bound the work of one request, a calculation whose intermediate values pass about 10,000 digits answers `RESULT_TOO_LARGE`.
+
+Each client address may send 50 API requests per second, with bursts of 100; beyond that the gateway answers 429.
 
 ### Examples
 
@@ -219,7 +226,7 @@ These assumptions define a practical target for this technical assessment. Real 
 | Latency | Aim for 200–300 ms or less for typical end-to-end requests under expected load. Measure p95 and p99 in the target environment. |
 | Availability | The app should be available most of the time. A single-host Compose deployment is best effort; a restart may cause roughly 1–2 minutes of downtime. |
 | Read/write mix | Reads (history and analytics queries) are expected to outnumber writes, but no fixed ratio is assumed until usage is measured. |
-| History | A session is anonymous and temporary. Its history expires after 30 minutes of inactivity and is cleared when the user starts a new page session. |
+| History | A session is anonymous and temporary. Its history expires after 30 minutes of inactivity and a new page session starts with an empty history. |
 | Analytics | Store aggregate operation counts only; do not persist user identity, expressions or results in Postgres. |
 
 ## Availability
@@ -271,7 +278,7 @@ Needs Go 1.26, Node 24 and Docker (store tests start real Redis and Postgres con
 | `make test` | Go tests with `-race` in every module, then the web tests |
 | `make lint` | gofmt, go vet, ESLint, tsc |
 | `make coverage` | `coverage/go.html` and `web/coverage/index.html` (about 87% of Go statements, 99% of the web app) |
-| `make smoke` | Against the running stack (set `HTTP_PORT` if needed): routes, sessions, history, exact counts across an outage, headers, replica failover, rate limit |
+| `make smoke` | Builds and starts the stack (set `HTTP_PORT` if needed), then checks routes, sessions, history, exact counts across an outage, headers, replica failover, rate limit |
 | `go test ./internal/domain -run '^$' -fuzz=FuzzEvaluate -fuzztime=60s` (in `services/calculation`) | Fuzzes the parser |
 
 Stories were built test first. CI runs lint, tests with coverage and the smoke script on pushes to `main` and on pull requests.
@@ -282,5 +289,8 @@ Stories were built test first. CI runs lint, tests with coverage and the smoke s
 - A consumer that falls behind by more than about 200,000 events loses the oldest retained events.
 - Two tabs share one cookie: opening a second tab moves both to the new session.
 - Very small numbers can be refused as too large, for example `(1/3)^60` (the 1000-digit limit counts decimal places) or `√(0.1^400)` (roots and fractional powers cannot work below about 2.2e−308).
+- The app is served over plain HTTP; HTTPS termination and user accounts are out of scope.
+- The event stream holds session ids and expressions until newer events push them out.
+- The Redis stores have no passwords; they rely on private networks. The Docker socket proxy refuses changes, but Traefik can still read container settings, passwords included.
 - `/api/status` asks one replica of each service per check.
 - The API documentation lists health paths as the service serves them (`/healthz`), not their gateway paths.

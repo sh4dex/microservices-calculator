@@ -43,7 +43,8 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 ## Layout
 - `libs/httpkit`: error envelope and code-to-status table, router (request ID, JSON log, recovery), strict JSON decoding, `/healthz` and `/readyz`, `Unavailable` (the 503 for a failed dependency), server timeouts, shutdown, `-healthcheck`.
 - `services/{calculation,session,history,analytics}`: `cmd/server` wires each service. Calculation has `internal/{domain,service,http,events}`, session `internal/{http,service,store}` (Redis), history also `consumer`; analytics `internal/{http,service,store,consumer}` (Postgres) and `migrations`.
-- `web/src`: `calculator/` pure key mapping, reducer and serializer, `api/`, `hooks/useKeyboard`, `components/`.
+- `web/src`: `calculator/` pure key mapping, reducer and serializer, `api/`, `hooks/useKeyboard`, `components/`. Animations are CSS only (`Calculator.css`), inside `prefers-reduced-motion: no-preference`.
+- `img/` holds the README architecture diagrams.
 - `services/Dockerfile` builds every Go service (`SERVICE` build argument; base pinned by digest).
 - `compose.yaml`: every service uses the `logging` anchor (3 files of 10 MB) and has a `mem_limit`; each store shares an internal network with its users only; Traefik reads Docker through `docker-proxy`; Traefik routing is in labels; health routers need a higher priority than path-prefix routers.
 

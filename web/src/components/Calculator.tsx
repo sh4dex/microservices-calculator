@@ -11,7 +11,7 @@ export function Calculator() {
 
   return (
     <section className="calculator" aria-label="Calculator">
-      <Display value={state.entry} />
+      <Display value={state.entry || '0'} />
       <Keypad onKey={press} />
     </section>
   )

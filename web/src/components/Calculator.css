@@ -23,8 +23,8 @@ main {
 
 .display {
   display: block;
-  overflow-x: auto;
-  white-space: nowrap;
+  /* A long expression wraps, so the latest input stays visible. */
+  overflow-wrap: anywhere;
   text-align: right;
   font-size: clamp(1.75rem, 8vw, 2.25rem);
   font-variant-numeric: tabular-nums;
@@ -33,7 +33,7 @@ main {
 
 .keypad {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.75rem;
 }
 
@@ -55,6 +55,18 @@ main {
 
 .key:active {
   background: #666;
+}
+
+.key-operator {
+  background: #b36b00;
+}
+
+.key-operator:hover {
+  background: #c97800;
+}
+
+.key-operator:active {
+  background: #e08600;
 }
 
 .key:focus-visible {

@@ -56,10 +56,35 @@ describe('Calculator', () => {
     })
   })
 
+  describe('operator buttons', () => {
+    it.each([
+      ['Add', '5+'],
+      ['Subtract', '5−'],
+      ['Multiply', '5×'],
+      ['Divide', '5÷'],
+    ])('shows the operator of the %s button', async (name, shown) => {
+      const { user, display } = setup()
+      await user.click(button('5'))
+
+      await user.click(button(name))
+
+      expect(display()).toBe(shown)
+    })
+
+    it('opens a parenthesis for a negative number', async () => {
+      const { user, display } = setup()
+
+      for (const name of ['5', 'Multiply', 'Subtract', '3']) await user.click(button(name))
+
+      expect(display()).toBe('5×(−3')
+    })
+  })
+
   describe('keyboard input', () => {
     it.each([
       ['12.,03', '12.03'],
       ['05', '5'],
+      ['5x-3', '5×(−3'],
     ])('shows %j as %j', async (typed, shown) => {
       const { user, display } = setup()
 
@@ -82,7 +107,7 @@ describe('Calculator', () => {
     it('ignores letters and other keys', async () => {
       const { user, display } = setup()
 
-      await user.keyboard('abc xyz{Tab}{Escape}')
+      await user.keyboard('abc yz{Tab}{Escape}')
 
       expect(display()).toBe('0')
     })

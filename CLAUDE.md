@@ -12,6 +12,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - **Explicit checkpoints.** Every phase ends waiting for the user's approval.
 
 ## Working rules
+- "Vertical" means each story works end to end for the user, touching only the layers it needs. The backlog stays as written (S4 to S8 are frontend only).
 - Implement the stories in `docs/superpowers/plans/2026-11-26-calculator-backlog.md` in order, one at a time, strict TDD. GitHub issue numbers are story number + 1.
 - **Never push before the user has reviewed.** Leave changes uncommitted; commit, push and close the issue only after approval.
 - Report every file added, edited or deleted.
@@ -46,10 +47,19 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - Readiness checks only a service's critical dependency; container healthchecks probe liveness.
 - Calculator logic stays pure and outside components.
 
+## Input rules
+- Keys: `*` and `x` type `×`, `/` types `÷`, `-` types `−`, `,` types `.`.
+- A new `+`, `×` or `÷` replaces the previous operator. A trailing point is dropped before an operator.
+- `−` after any operator opens `(−`. The parenthesis stays open; later operators go inside it. At the start it is a plain sign.
+- Right after a sign (`(−` or a leading `−`): `+` replaces the sign; `×` and `÷` delete it; `−` does not stack.
+- `+`, `×`, `÷` at the start are ignored. A typed `0` counts as a number (`0+`).
+- One point and at most 16 digits per number; `.` without a number gives `0.`; no leading zeros.
+- Not built: `=` (an incomplete expression must show an error), typed parentheses, Backspace, `%`.
+
 ## Status
 | Story | State |
 |---|---|
 | S0 to S3 | Pushed, issues closed |
-| S4 enter a number | Committed locally by the user, not pushed, #5 open |
-| S5 operators | Next |
+| S4 enter a number | Pushed, #5 closed |
+| S5 operators | Implemented, uncommitted, awaiting review, #6 open |
 | S6 Backspace, AC, Esc | Not started; Backspace does nothing yet |

@@ -11,8 +11,8 @@ const enter = (typed: string) =>
 
 describe('reducer', () => {
   describe('initial state', () => {
-    it('shows 0', () => {
-      expect(initialState.entry).toBe('0')
+    it('is empty', () => {
+      expect(initialState.entry).toBe('')
     })
   })
 
@@ -79,9 +79,140 @@ describe('reducer', () => {
     })
   })
 
+  describe('operators', () => {
+    it('shows an operator typed after a number', () => {
+      const result = enter('5+')
+
+      expect(result).toBe('5+')
+    })
+
+    it.each([
+      ['5*', '5×'],
+      ['5x', '5×'],
+      ['5/', '5÷'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+
+    it('drops a trailing decimal point', () => {
+      const result = enter('5.+')
+
+      expect(result).toBe('5+')
+    })
+  })
+
+  describe('replacing an operator', () => {
+    it.each([
+      ['78+++++', '78+'],
+      ['78+*', '78×'],
+      ['78*/', '78÷'],
+      ['78/+', '78+'],
+      ['5-+', '5+'],
+      ['5-*', '5×'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+  })
+
+  describe('minus', () => {
+    it.each([
+      ['5-', '5−'],
+      ['5.-', '5−'],
+      ['5-3', '5−3'],
+      ['-', '−'],
+      ['-5', '−5'],
+      ['--5', '−5'],
+      ['-5-2', '−5−2'],
+      ['0-', '0−'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+  })
+
+  describe('negative number after an operator', () => {
+    it.each([
+      ['5*-', '5×(−'],
+      ['5*-3', '5×(−3'],
+      ['5x-3', '5×(−3'],
+      ['5/-3', '5÷(−3'],
+      ['5+-', '5+(−'],
+      ['5--', '5−(−'],
+      ['5*--', '5×(−'],
+      ['5*-3+', '5×(−3+'],
+      ['5*-3-2', '5×(−3−2'],
+      ['5*-3*-2', '5×(−3×(−2'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+  })
+
+  describe('operator before the number of a sign', () => {
+    it.each([
+      ['5*-+', '5×(+'],
+      ['5*-+4', '5×(+4'],
+      ['5*-+-', '5×(−'],
+      ['5*-*', '5×('],
+      ['5*-/', '5×('],
+      ['5*-**', '5×('],
+      ['5*-*+', '5×(+'],
+      ['5*-*-', '5×(−'],
+      ['5*-*3', '5×(3'],
+      ['-+', '+'],
+      ['-*', ''],
+      ['-/5', '5'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+  })
+
+  describe('operator at the start', () => {
+    it.each([
+      ['+', ''],
+      ['*', ''],
+      ['/', ''],
+      ['+5', '5'],
+      ['0+', '0+'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+  })
+
+  describe('numbers after an operator', () => {
+    it.each([
+      ['5+07', '5+7'],
+      ['5+00', '5+0'],
+      ['50+5', '50+5'],
+      ['1.5+2.5', '1.5+2.5'],
+      ['5+.', '5+0.'],
+      ['5-.', '5−0.'],
+      ['-.', '−0.'],
+      ['5*-.', '5×(−0.'],
+      ['5*-*.', '5×(0.'],
+      ['5+1..2', '5+1.2'],
+      ['1234567890123456+1234567890123456', '1234567890123456+1234567890123456'],
+      ['1+12345678901234567', '1+1234567890123456'],
+    ])('shows %j as %j', (typed, shown) => {
+      const result = enter(typed)
+
+      expect(result).toBe(shown)
+    })
+  })
+
   describe('other characters', () => {
     it('ignores them', () => {
-      const result = enter('a1b e2-+=')
+      const result = enter('a1b e2=')
 
       expect(result).toBe('12')
     })
@@ -95,6 +226,11 @@ describe('fromKeyboard', () => {
       ['9', '9'],
       ['.', '.'],
       [',', '.'],
+      ['+', '+'],
+      ['-', '−'],
+      ['*', '×'],
+      ['x', '×'],
+      ['/', '÷'],
     ])('maps %j to %j', (key, expected) => {
       const result = fromKeyboard(key)
 

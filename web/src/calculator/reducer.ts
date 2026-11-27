@@ -30,11 +30,11 @@ export type Answer = Outcome & { request: NonNullable<CalcState['request']> }
 
 // A sign belongs to the number that follows: it opens the expression or a parenthesis.
 const SIGN = /(?<=^|\()[+−]$/
-const OPERATOR = /[+−×÷]$/
-// What a ")" may follow, and what a "(" may not.
-const OPERAND_END = /[0-9.)]$/
+const OPERATOR = /[+−×÷^]$/
+// What a ")" or an operator may follow, and what a "(" or "√" may not.
+const OPERAND_END = /[0-9.)%]$/
 // Still waiting for a number. Missing ")" do not count: they are closed on "=".
-const UNFINISHED = /[+−×÷(]$/
+const UNFINISHED = /[+−×÷^√(]$/
 // Nothing to compute: at most one number with signs and parentheses.
 const LONE_NUMBER = /^[(+−]*[0-9.]*\)*$/
 
@@ -65,11 +65,11 @@ function equals(state: CalcState): CalcState {
   return { ...state, error: '', request: { expression: toExpression(closed) } }
 }
 
-// An operator carries on from the result; anything else leaves it behind.
+// An operator or "%" carries on from the result; anything else leaves it behind.
 function afterResult(state: CalcState, result: string, key: Exclude<CalcKey, 'clear' | '='>) {
   if (key === ')') return state
   if (key === 'delete') return initialState
-  if (!['+', '−', '×', '÷'].includes(key)) return reducer(initialState, key)
+  if (!['+', '−', '×', '÷', '^', '%'].includes(key)) return reducer(initialState, key)
   const value = result.replace('-', '−')
   const entry = value.startsWith('−') ? `(${value})` : value
   return reducer({ ...initialState, entry }, key)
@@ -89,6 +89,11 @@ function next({ entry, pairs }: CalcState, key: Exclude<CalcKey, 'clear' | '='>)
       return entry.slice(0, pairs.includes(entry.length - 2) ? -2 : -1)
     case '(':
       return canOpen(entry) ? `${entry}(` : entry
+    case '√':
+      return OPERAND_END.test(entry) ? entry : `${entry}√`
+    case '%':
+      // Only a number or a closed parenthesis has a percentage.
+      return /[0-9.)]$/.test(entry) ? `${withoutTrailingPoint(entry)}%` : entry
     case ')':
       if (openCount(entry) === 0 || !OPERAND_END.test(entry)) return entry
       return `${withoutTrailingPoint(entry)})`
@@ -97,6 +102,7 @@ function next({ entry, pairs }: CalcState, key: Exclude<CalcKey, 'clear' | '='>)
     case '+':
     case '×':
     case '÷':
+    case '^':
       return operator(entry, key)
     default:
       return numberKey(entry, key)
@@ -109,15 +115,15 @@ const canOpen = (entry: string) =>
 function minus(entry: string) {
   if (SIGN.test(entry)) return entry.replace(SIGN, '−')
   if (entry === '' || entry.endsWith('(')) return `${entry}−`
-  // A negative number after an operator gets its own parenthesis.
-  if (OPERATOR.test(entry)) return openCount(entry) < MAX_DEPTH ? `${entry}(−` : entry
+  // A negative number after an operator or a root gets its own parenthesis.
+  if (OPERATOR.test(entry) || entry.endsWith('√')) return openCount(entry) < MAX_DEPTH ? `${entry}(−` : entry
   return `${withoutTrailingPoint(entry)}−`
 }
 
 function operator(entry: string, key: Exclude<Operator, '−'>) {
-  // Only "+" can stand as a sign; "×" and "÷" just remove the one being typed.
+  // Only "+" can stand as a sign; the others just remove the one being typed.
   if (SIGN.test(entry)) return entry.replace(SIGN, key === '+' ? '+' : '')
-  if (entry === '') return entry
+  if (entry === '' || entry.endsWith('√')) return entry
   if (entry.endsWith('(')) return key === '+' ? `${entry}+` : entry
   if (OPERATOR.test(entry)) return entry.replace(OPERATOR, key)
   return withoutTrailingPoint(entry) + key
@@ -125,7 +131,7 @@ function operator(entry: string, key: Exclude<Operator, '−'>) {
 
 function numberKey(entry: string, key: Digit | '.') {
   // No implicit multiplication.
-  if (entry.endsWith(')')) return entry
+  if (/[)%]$/.test(entry)) return entry
   const number = /[0-9.]*$/.exec(entry)![0]
   if (key === '.') {
     if (number.includes('.')) return entry

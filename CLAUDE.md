@@ -36,6 +36,8 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - Arrange, act, assert, separated by blank lines.
 - No shared mutable state: tests must pass shuffled (`go test -shuffle=on`, `vitest --sequence.shuffle`).
 - Shared Go helpers live in `helpers_test.go`; helpers used by one file stay in it.
+- Web test files are split by behaviour (`<unit>.<behaviour>.test.ts`); helpers shared between them go in `*.test-helpers.ts`.
+- Component tests check wiring and rendering; input rules are tested on the reducer.
 
 ## Layout
 - `libs/httpkit`: error envelope and code-to-status table, router (request ID, JSON log, recovery), strict JSON decoding, `/healthz` and `/readyz`, server timeouts, shutdown, `-healthcheck`.
@@ -49,7 +51,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - Calculator logic stays pure and outside components.
 
 ## Input rules
-- Keys: `*` and `x` type `×`, `/` types `÷`, `-` types `−`, `,` types `.`.
+- Keys: `*` and `x` type `×`, `/` types `÷`, `-` types `−`, `,` types `.`, `r` types `√`; `^` and `%` as is.
 - A new `+`, `×` or `÷` replaces the previous operator. A trailing point is dropped before an operator.
 - `−` after any operator opens `(−`. The parenthesis stays open; later operators go inside it. At the start it is a plain sign.
 - Right after a sign (`(−` or a leading `−`): `+` replaces the sign; `×` and `÷` delete it; `−` does not stack.
@@ -62,10 +64,13 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - `=` closes missing `)` and sends the expression; a lone number does nothing. Ignored while in flight or on a result.
 - The result shows below the expression. After it, an operator continues from the result (a negative one in parentheses); a digit, `.` or `(` starts anew; Backspace clears; `)` and `=` do nothing.
 - Failures show the service's message; network errors and 502/503/504 show "Service unavailable". The expression is kept and `=` retries.
-- Not built: `%` (S14).
+- `^` is an operator like `×`. `√` goes before its number (not after a number, `)` or `%`); `−` after it opens `(−`; other operators are ignored there.
+- `%` follows a number or `)`; after it only operators and `)` apply. After a result, `^` and `%` continue it and `√` starts anew.
 
 ## API
-`POST /api/calculations {"expression"}` → 200 `{id,expression,result}` (result is a string). 256 characters at most. Accepts `+ - * / ( )` and spaces; division keeps 20 decimal places. Errors: `INCOMPLETE_EXPRESSION`, `UNEXPECTED_TOKEN`, `UNBALANCED_PARENS`, `NESTING_TOO_DEEP` (more than 32 parentheses) (400, with position except incomplete), `INVALID_FIELD` (400), `DIVISION_BY_ZERO` (422).
+`POST /api/calculations {"expression"}` → 200 `{id,expression,result}` (result is a string). 256 characters at most. Accepts `+ - * / ^ √ % ( )` and spaces; division keeps 20 decimal places. Errors: `INCOMPLETE_EXPRESSION`, `UNEXPECTED_TOKEN`, `UNBALANCED_PARENS`, `NESTING_TOO_DEEP` (more than 32 parentheses) (400, with position except incomplete), `INVALID_FIELD` (400), `DIVISION_BY_ZERO`, `NEGATIVE_SQRT`, `UNDEFINED_RESULT`, `RESULT_TOO_LARGE` (422).
+- `^` is right associative and binds before a sign (`-2^2` = -4). Whole powers are exact and limited to about 1000 digits; fractional powers and `√` use float64.
+- A bare `b%` right of `+`/`-` is that share of the left side; parenthesised, signed or elsewhere it is b/100.
 
 ## Status
 | Story | State |
@@ -81,4 +86,4 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S11 division by zero | Pushed, #12 closed |
 | S12 parentheses in the API | Pushed, #13 closed |
 | S13 continue from a result, recover | Pushed, #14 closed |
-| S14 power, square root, percent | In progress |
+| S14 power, square root, percent | Implemented, uncommitted, awaiting review, #15 open |

@@ -3,6 +3,7 @@ import type { CalcKey } from '../calculator/keys'
 // Phone layout, row by row, with the operators in the right-hand column.
 const keys: CalcKey[] = [
   'clear', '(', ')', 'delete',
+  '√', '^', '%',
   '7', '8', '9', '÷',
   '4', '5', '6', '×',
   '1', '2', '3', '−',
@@ -11,12 +12,15 @@ const keys: CalcKey[] = [
 ]
 
 // Keys whose face is not their value.
-const faces: Partial<Record<CalcKey, string>> = { clear: 'AC', delete: '⌫' }
+const faces: Partial<Record<CalcKey, string>> = { clear: 'AC', delete: '⌫', '^': 'xʸ' }
 
 const labels: Partial<Record<CalcKey, string>> = {
   clear: 'Clear all',
   delete: 'Delete',
   '=': 'Equals',
+  '√': 'Square root',
+  '^': 'Power',
+  '%': 'Percent',
   '(': 'Open parenthesis',
   ')': 'Close parenthesis',
   '.': 'Decimal point',
@@ -29,7 +33,8 @@ const labels: Partial<Record<CalcKey, string>> = {
 const className = (key: CalcKey) => {
   if (key === '0') return 'key key-wide'
   if (key === '=') return 'key key-operator key-full'
-  if (['clear', '(', ')', 'delete'].includes(key)) return 'key key-edit'
+  if (key === '%') return 'key key-wide key-edit'
+  if (['clear', '(', ')', 'delete', '√', '^'].includes(key)) return 'key key-edit'
   return '+−×÷'.includes(key) ? 'key key-operator' : 'key'
 }
 

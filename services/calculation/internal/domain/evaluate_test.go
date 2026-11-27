@@ -38,6 +38,26 @@ func TestEvaluate(t *testing.T) {
 	nested := func(depth int) string { return strings.Repeat("(", depth) + "1" + strings.Repeat(")", depth) }
 	t.Run("accepts 32 nested parentheses", results(map[string]string{nested(32): "1"}))
 	t.Run("counts only parentheses open at once", results(map[string]string{strings.Repeat("(1)+", 40) + nested(32): "41"}))
+	t.Run("raises to whole powers exactly", results(map[string]string{
+		"2^10": "1024", "2^3^2": "512", "1.1^2": "1.21", "2^-2": "0.25", "0^0": "1", "(-2)^3": "-8", "1^999999999": "1", "(-1)^1000001": "-1",
+		"10^999": "1" + strings.Repeat("0", 999),
+	}))
+	t.Run("reuses a power longer than float64 can hold", func(t *testing.T) {
+		got, err := domain.Evaluate("(9^999)^1-9^999")
+
+		if err != nil || got != "0" {
+			t.Errorf("got %q, %v", got, err)
+		}
+	})
+	t.Run("raises before applying a minus", results(map[string]string{"-2^2": "-4", "(-2)^2": "4"}))
+	t.Run("raises to fractional powers", results(map[string]string{"4^0.5": "2", "-8^0.5": "-2.8284271247461903"}))
+	t.Run("takes square roots", results(map[string]string{"√9": "3", "√0": "0", "√2.25": "1.5", "√√16": "2", "-√9": "-3", "√(5+4)*2": "6", "√4^3": "8"}))
+	t.Run("reads percent as a share of the left side of + and -", results(map[string]string{
+		"50+10%": "55", "50-10%": "45", "2*3+10%": "6.6", "50+10%+10%": "60.5", "(50+10%)*2": "110",
+	}))
+	t.Run("reads percent elsewhere as hundredths", results(map[string]string{
+		"10%": "0.1", "50*10%": "5", "50/10%": "500", "50+10%*2": "50.2", "50+(10%)": "50.1", "50+-10%": "49.9", "(5+5)%": "0.1",
+	}))
 	t.Run("ignores spaces", results(map[string]string{" 1 + 2 ": "3"}))
 
 	t.Run("rejects", func(t *testing.T) {
@@ -45,25 +65,44 @@ func TestEvaluate(t *testing.T) {
 			expression, code string
 			position         int // -1 for none
 		}{
-			"nothing":                 {"", "INCOMPLETE_EXPRESSION", -1},
-			"a trailing operator":     {"5+", "INCOMPLETE_EXPRESSION", -1},
-			"a doubled operator":      {"5**3", "UNEXPECTED_TOKEN", 2},
-			"a word":                  {"cheese", "UNEXPECTED_TOKEN", 0},
-			"a lone point":            {".", "UNEXPECTED_TOKEN", 0},
-			"a second point":          {"1.2.3", "UNEXPECTED_TOKEN", 3},
-			"two numbers":             {"1 2", "UNEXPECTED_TOKEN", 2},
-			"implicit product":        {"2(3)", "UNEXPECTED_TOKEN", 1},
-			"an unclosed parenthesis": {"(1+2", "UNBALANCED_PARENS", 4},
-			"a stray parenthesis":     {"1+2)", "UNBALANCED_PARENS", 3},
-			"33 nested parentheses":   {nested(33), "NESTING_TOO_DEEP", 32},
-			"33 unclosed parentheses": {strings.Repeat("(", 33), "NESTING_TOO_DEEP", 32},
-			"33 levels with signs":    {strings.Repeat("-(", 33) + "1", "NESTING_TOO_DEEP", 65},
-			"division by zero":        {"5/0", "DIVISION_BY_ZERO", -1},
-			"a zero subexpression":    {"1/(2-2)", "DIVISION_BY_ZERO", -1},
-			"zero by zero":            {"0/0", "DIVISION_BY_ZERO", -1},
-			"a decimal zero":          {"5/0.000", "DIVISION_BY_ZERO", -1},
-			"a negative zero":         {"5/-0", "DIVISION_BY_ZERO", -1},
-			"a zero deeper inside":    {"1+(2/(3*0))*4", "DIVISION_BY_ZERO", -1},
+			"nothing":                        {"", "INCOMPLETE_EXPRESSION", -1},
+			"a trailing operator":            {"5+", "INCOMPLETE_EXPRESSION", -1},
+			"a doubled operator":             {"5**3", "UNEXPECTED_TOKEN", 2},
+			"a word":                         {"cheese", "UNEXPECTED_TOKEN", 0},
+			"a lone point":                   {".", "UNEXPECTED_TOKEN", 0},
+			"a second point":                 {"1.2.3", "UNEXPECTED_TOKEN", 3},
+			"two numbers":                    {"1 2", "UNEXPECTED_TOKEN", 2},
+			"implicit product":               {"2(3)", "UNEXPECTED_TOKEN", 1},
+			"an unclosed parenthesis":        {"(1+2", "UNBALANCED_PARENS", 4},
+			"a stray parenthesis":            {"1+2)", "UNBALANCED_PARENS", 3},
+			"33 nested parentheses":          {nested(33), "NESTING_TOO_DEEP", 32},
+			"33 unclosed parentheses":        {strings.Repeat("(", 33), "NESTING_TOO_DEEP", 32},
+			"33 levels with signs":           {strings.Repeat("-(", 33) + "1", "NESTING_TOO_DEEP", 65},
+			"zero to a negative power":       {"0^-1", "DIVISION_BY_ZERO", -1},
+			"zero to a negative fraction":    {"0^-0.5", "DIVISION_BY_ZERO", -1},
+			"a negative square root":         {"√-4", "NEGATIVE_SQRT", -1},
+			"a fraction of a negative power": {"(-8)^0.5", "UNDEFINED_RESULT", -1},
+			"a tower of powers":              {"9^9^9", "RESULT_TOO_LARGE", -1},
+			"1001 digits":                    {"10^1001", "RESULT_TOO_LARGE", -1},
+			"a huge negative power":          {"9^-999999999", "RESULT_TOO_LARGE", -1},
+			"a long fraction":                {"0.5^999999999", "RESULT_TOO_LARGE", -1},
+			"an exponent beyond integers":    {"2^99999999999999999999", "RESULT_TOO_LARGE", -1},
+			"a power of a large power":       {"(9^999)^999", "RESULT_TOO_LARGE", -1},
+			"exactly 1001 digits":            {"10^1000", "RESULT_TOO_LARGE", -1},
+			"a fractional power overflow":    {"(10^999)^1.5", "RESULT_TOO_LARGE", -1},
+			"a root beyond the range":        {"√(10^999)", "RESULT_TOO_LARGE", -1},
+			"a doubled percent":              {"10%%", "UNEXPECTED_TOKEN", 3},
+			"a leading percent":              {"%5", "UNEXPECTED_TOKEN", 0},
+			"a number after percent":         {"10%5", "UNEXPECTED_TOKEN", 3},
+			"a root of nothing":              {"√", "INCOMPLETE_EXPRESSION", -1},
+			"a trailing power":               {"2^", "INCOMPLETE_EXPRESSION", -1},
+			"characters after a root":        {"√9)", "UNBALANCED_PARENS", 2},
+			"division by zero":               {"5/0", "DIVISION_BY_ZERO", -1},
+			"a zero subexpression":           {"1/(2-2)", "DIVISION_BY_ZERO", -1},
+			"zero by zero":                   {"0/0", "DIVISION_BY_ZERO", -1},
+			"a decimal zero":                 {"5/0.000", "DIVISION_BY_ZERO", -1},
+			"a negative zero":                {"5/-0", "DIVISION_BY_ZERO", -1},
+			"a zero deeper inside":           {"1+(2/(3*0))*4", "DIVISION_BY_ZERO", -1},
 		} {
 			t.Run(name, func(t *testing.T) {
 				_, err := domain.Evaluate(tc.expression)

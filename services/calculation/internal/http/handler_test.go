@@ -124,6 +124,10 @@ func TestCreateCalculation(t *testing.T) {
 		assertRejected(t, res, 415, "UNSUPPORTED_MEDIA_TYPE", -1)
 	})
 
+	t.Run("counts characters, not bytes", func(t *testing.T) {
+		calculate(t, `{"expression":"`+strings.Repeat("√", 255)+`1"}`)
+	})
+
 	t.Run("accepts 256 characters", func(t *testing.T) {
 		calculate(t, `{"expression":"1+`+strings.Repeat("1", 254)+`"}`)
 	})

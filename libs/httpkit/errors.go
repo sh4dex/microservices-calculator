@@ -34,6 +34,7 @@ var statuses = map[string]int{
 	codePayloadTooLarge:      http.StatusRequestEntityTooLarge,
 	codeUnsupportedMediaType: http.StatusUnsupportedMediaType,
 	"DIVISION_BY_ZERO":       http.StatusUnprocessableEntity,
+	"UNDEFINED_RESULT":       http.StatusUnprocessableEntity,
 	"NEGATIVE_SQRT":          http.StatusUnprocessableEntity,
 	"RESULT_TOO_LARGE":       http.StatusUnprocessableEntity,
 	codeDependencyDown:       http.StatusServiceUnavailable,

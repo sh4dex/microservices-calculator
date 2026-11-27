@@ -18,7 +18,9 @@ paths:
                 expression:
                   type: string
                   maxLength: 256
-                  description: Numbers with + - * / and parentheses, nested 32 deep at most
+                  description: |
+                    Numbers with + - * / ^ √ % and parentheses, nested 32 deep at most.
+                    A bare b% right of + or - is that share of the left side, otherwise b/100.
                   example: (5-8)*10
       responses:
         "200":

@@ -18,6 +18,13 @@ func (e *Error) ErrorPosition() (int, bool) { return e.pos - 1, e.pos > 0 }
 // ErrDivisionByZero is returned when a divisor evaluates to zero.
 var ErrDivisionByZero = &Error{Code: "DIVISION_BY_ZERO", Message: "Cannot divide by zero"}
 
+// Maths failures of powers and roots.
+var (
+	ErrNegativeSqrt    = &Error{Code: "NEGATIVE_SQRT", Message: "Cannot take the square root of a negative number"}
+	ErrUndefinedResult = &Error{Code: "UNDEFINED_RESULT", Message: "This result is not a real number"}
+	ErrResultTooLarge  = &Error{Code: "RESULT_TOO_LARGE", Message: "The result is too large"}
+)
+
 func unexpected(at int) *Error {
 	return &Error{Code: "UNEXPECTED_TOKEN", Message: "Unexpected character", pos: at + 1}
 }

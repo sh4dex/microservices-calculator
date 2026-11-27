@@ -3,6 +3,7 @@ package http
 
 import (
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/sh4dex/microservices-calculator/libs/httpkit"
@@ -29,7 +30,7 @@ func create(c *gin.Context) {
 	case request.Expression == nil:
 		invalidField(c, `"expression" is required`)
 		return
-	case len(*request.Expression) > maxExpression:
+	case utf8.RuneCountInString(*request.Expression) > maxExpression:
 		invalidField(c, `"expression" is longer than 256 characters`)
 		return
 	}

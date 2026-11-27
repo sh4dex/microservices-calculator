@@ -24,5 +24,21 @@ func divide(l, r decimal.Decimal) (decimal.Decimal, error) {
 		return r, ErrDivisionByZero
 	}
 	// Without its trailing zeros a quotient looks 20 places long to the power limit.
-	return decimal.NewFromString(l.DivRound(r, divisionPrecision).String())
+	return decimal.NewFromString(l.DivRound(r, placesFor(l, r)).String())
+}
+
+// placesFor returns the decimal places that give a quotient 20 significant
+// digits when it is below 1, and 20 places otherwise.
+func placesFor(l, r decimal.Decimal) int32 {
+	lead := leadingPower(l) - leadingPower(r)
+	// The quotient starts one place lower when l has the smaller leading digits.
+	if l.Abs().Shift(-leadingPower(l)).LessThan(r.Abs().Shift(-leadingPower(r))) {
+		lead--
+	}
+	return max(divisionPrecision, divisionPrecision-1-lead)
+}
+
+// leadingPower is the power of ten of the first digit.
+func leadingPower(value decimal.Decimal) int32 {
+	return int32(value.NumDigits()) + value.Exponent() - 1
 }

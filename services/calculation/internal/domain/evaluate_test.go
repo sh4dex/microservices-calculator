@@ -39,6 +39,11 @@ func TestEvaluate(t *testing.T) {
 	nested := func(depth int) string { return strings.Repeat("(", depth) + "1" + strings.Repeat(")", depth) }
 	t.Run("accepts 32 nested parentheses", results(map[string]string{nested(32): "1"}))
 	t.Run("counts only parentheses open at once", results(map[string]string{strings.Repeat("(1)+", 40) + nested(32): "41"}))
+	t.Run("keeps 20 significant digits of a quotient below 1", results(map[string]string{
+		"1/3^60": "0.00000000000000000000000000002358982487592572857", "-1/3^60": "-0.00000000000000000000000000002358982487592572857", "3^-60": "0.00000000000000000000000000002358982487592572857",
+		"1/300": "0.0033333333333333333333", "2/300": "0.0066666666666666666667", "0/3^60": "0",
+	}))
+	t.Run("recovers from a tiny quotient", results(map[string]string{"1/3^60*3^60": "0.99999999999999999999532480091909243508112225257"}))
 	t.Run("raises to whole powers exactly", results(map[string]string{
 		"2^10": "1024", "2^3^2": "512", "1.1^2": "1.21", "2^-2": "0.25", "0^0": "1", "(-2)^3": "-8", "1^999999999": "1", "(-1)^1000001": "-1",
 		"10^999": "1" + strings.Repeat("0", 999),
@@ -112,6 +117,7 @@ func TestEvaluate(t *testing.T) {
 			"a product over 1000 digits":     {"10^500*10^500", "RESULT_TOO_LARGE", -1},
 			"a negative result over 1000":    {"-10^500*10^500", "RESULT_TOO_LARGE", -1},
 			"many large factors":             {strings.Repeat("9^999*", 41) + "9", "RESULT_TOO_LARGE", -1},
+			"a quotient over 1000 digits":    {"1/10^500/10^500", "RESULT_TOO_LARGE", -1},
 			"division by zero":               {"5/0", "DIVISION_BY_ZERO", -1},
 			"a zero subexpression":           {"1/(2-2)", "DIVISION_BY_ZERO", -1},
 			"zero by zero":                   {"0/0", "DIVISION_BY_ZERO", -1},

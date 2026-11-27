@@ -1,6 +1,6 @@
 MODULES := libs/httpkit services/calculation services/session services/history services/analytics
 
-.PHONY: test coverage lint up down
+.PHONY: test coverage lint up down smoke
 
 # go test ./... does not span workspace modules, so each one is visited.
 test: web/node_modules
@@ -26,3 +26,6 @@ down:
 web/node_modules: web/package.json web/package-lock.json
 	cd web && npm ci
 	@touch $@
+
+smoke:
+	./scripts/smoke.sh

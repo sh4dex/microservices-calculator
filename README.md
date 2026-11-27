@@ -2,7 +2,7 @@
 
 Technical assessment by Tomás Orza for Sezzle: a phone-style calculator with a React SPA, Traefik, four Go/Gin services, Redis and Postgres, run with Docker Compose.
 
-> Status: shared HTTP plumbing only; no service behaviour is implemented yet; sections marked TODO are unfinished.
+> Status: platform only (shared HTTP plumbing, health endpoints, gateway routing); no calculator behaviour yet. Sections marked TODO are unfinished.
 
 ## Architecture
 
@@ -29,7 +29,25 @@ Backlog and progress: [GitHub issues](https://github.com/sh4dex/microservices-ca
 
 ## Setup
 
-TODO: prerequisites and run instructions.
+Prerequisites: Docker with Compose v2.
+
+```sh
+docker compose up -d --build --wait   # or: make up
+curl http://localhost/api/calculations/healthz
+```
+
+The app is at `http://localhost`. If port 80 is taken, set `HTTP_PORT`, for example `HTTP_PORT=8088`.
+
+`make smoke` starts the stack and checks that every container is healthy, every route reaches its target and each service keeps answering with one replica stopped. It leaves the stack running.
+
+| Gateway path | Target |
+|---|---|
+| `/api/calculations`, `/api/sessions`, `/api/history` | Calculation, Session, History |
+| `/api/analytics`, `/api/status`, `/docs` | Analytics |
+| `/api/<name>/healthz` (`calculations`, `sessions`, `history`, `analytics`) | Liveness of that service; `/readyz` is not public |
+| everything else | web app |
+
+The Calculation, Session, History, Analytics and web containers run two replicas each. Traefik retries a request that could not connect to a replica. Redis, Postgres, Traefik and the host are single points of failure.
 
 ## API Examples
 

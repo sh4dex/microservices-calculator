@@ -27,7 +27,7 @@ jobs:
       # The store tests start Redis and Postgres containers with the runner's Docker.
       - run: make test
       - run: make coverage
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: |

@@ -12,12 +12,11 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - **Explicit checkpoints.** Every phase ends waiting for the user's approval.
 
 ## Working rules
-- **From S22 on (user, 2026-11-27): work through the remaining stories without stopping.** Commit, push and close each one once its tests, lint and smoke test pass; list the decisions taken in the issue comment and the final report. This replaces the review checkpoints below until S27 is done.
 - "Vertical" means each story works end to end for the user, touching only the layers it needs. The backlog stays as written (S4 to S8 are frontend only).
 - Implement the stories in `docs/superpowers/plans/2026-11-26-calculator-backlog.md` in order, one at a time, strict TDD. GitHub issue numbers are story number + 1.
 - **Never push before the user has reviewed.** Leave changes uncommitted; commit, push and close the issue only after approval.
 - Report every file added, edited or deleted.
-- **Do not edit `README.md` until the full page works.** This overrides the "README updated" item of the Definition of Done.
+- `README.md` is final as of S27: update it when behaviour, setup or limits change.
 - Keep this file up to date after each story.
 - After a frontend story, give the browser link and how to test it; give curl and Postman calls for any API.
 
@@ -123,4 +122,4 @@ Public API routes use the `api` chain: 50 req/s per client (burst 100, then 429)
 | S24 API docs and status | Pushed, #25 closed |
 | S25 gateway hardening | Pushed, #26 closed |
 | S26 coverage and CI | Pushed, #27 closed |
-| S27 README | In progress |
+| S27 README | Pushed, #28 closed. Backlog complete |

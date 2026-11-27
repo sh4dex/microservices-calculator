@@ -26,13 +26,13 @@ func TestNewApp(t *testing.T) {
 			"is not ready": {"/readyz", 503},
 		} {
 			t.Run(name, func(t *testing.T) {
-				app, pool, err := newApp("postgres://u:p@127.0.0.1:1/db", quiet)
+				app, err := newApp("postgres://u:p@127.0.0.1:1/db", "redis://127.0.0.1:1", quiet)
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer pool.Close()
+				defer app.close()
 
-				res := get(app, tc.path)
+				res := get(app.handler, tc.path)
 
 				if res.Code != tc.want {
 					t.Errorf("got %d, want %d: %s", res.Code, tc.want, res.Body)
@@ -41,17 +41,18 @@ func TestNewApp(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects a missing or invalid DATABASE_URL", func(t *testing.T) {
+	t.Run("rejects a missing or invalid URL", func(t *testing.T) {
 		for name, url := range map[string]string{
 			"missing":      "",
 			"wrong scheme": "http://wrong-scheme",
 			"not a URL":    "::not a url",
 		} {
 			t.Run(name, func(t *testing.T) {
-				_, _, err := newApp(url, quiet)
+				_, databaseErr := newApp(url, "redis://127.0.0.1:1", quiet)
+				_, eventsErr := newApp("postgres://u:p@127.0.0.1:1/db", url, quiet)
 
-				if err == nil {
-					t.Errorf("newApp(%q) accepted", url)
+				if databaseErr == nil || eventsErr == nil {
+					t.Errorf("newApp(%q) accepted: %v, %v", url, databaseErr, eventsErr)
 				}
 			})
 		}

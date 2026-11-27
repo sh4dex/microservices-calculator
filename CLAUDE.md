@@ -12,6 +12,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - **Explicit checkpoints.** Every phase ends waiting for the user's approval.
 
 ## Working rules
+- **From S22 on (user, 2026-11-27): work through the remaining stories without stopping.** Commit, push and close each one once its tests, lint and smoke test pass; list the decisions taken in the issue comment and the final report. This replaces the review checkpoints below until S27 is done.
 - "Vertical" means each story works end to end for the user, touching only the layers it needs. The backlog stays as written (S4 to S8 are frontend only).
 - Implement the stories in `docs/superpowers/plans/2026-11-26-calculator-backlog.md` in order, one at a time, strict TDD. GitHub issue numbers are story number + 1.
 - **Never push before the user has reviewed.** Leave changes uncommitted; commit, push and close the issue only after approval.
@@ -41,7 +42,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 
 ## Layout
 - `libs/httpkit`: error envelope and code-to-status table, router (request ID, JSON log, recovery), strict JSON decoding, `/healthz` and `/readyz`, server timeouts, shutdown, `-healthcheck`.
-- `services/{calculation,session,history,analytics}`: `cmd/server` wires each service. Calculation has `internal/{domain,service,http,events}`, session `internal/{http,service,store}` (Redis), history also `consumer`; analytics `internal/` packages are still empty.
+- `services/{calculation,session,history,analytics}`: `cmd/server` wires each service. Calculation has `internal/{domain,service,http,events}`, session `internal/{http,service,store}` (Redis), history also `consumer`; analytics `internal/{service,store,consumer}` (Postgres) and `migrations`.
 - `web/src`: `calculator/` pure key mapping, reducer and serializer, `api/`, `hooks/useKeyboard`, `components/`.
 - `compose.yaml`: Traefik routing is in labels; health routers need a higher priority than path-prefix routers.
 
@@ -85,7 +86,7 @@ Every successful calculation is appended to the Redis stream `calculations.compl
 `DELETE /api/history` → 204, also when empty; the panel's "Clear history" button needs no confirmation and keeps the list if it fails.
 
 ## Analytics
-Postgres tables (created at startup from `services/analytics/migrations/001_init.sql`, under an advisory lock): `calculations` (one row), `operations` (name, count), `processed_calculations` (id, created_at). One transaction per calculation: claim the id, add 1, upsert the operators sorted by name. A repeated id counts nothing. No expression, result or session is stored. `service.ErrInvalid` marks what can never be recorded.
+Postgres tables (created at startup from `services/analytics/migrations/001_init.sql`, under an advisory lock): `calculations` (one row), `operations` (name, count), `processed_calculations` (id, created_at). One transaction per calculation: claim the id, add 1, upsert the operators sorted by name. A repeated id counts nothing. No expression, result or session is stored. `service.ErrInvalid` marks what can never be recorded. The service consumes the stream as group `analytics` (from the first event; XACK after the commit; XAUTOCLAIM after 5 s; invalid events dropped and logged). Variables: `DATABASE_URL`, `EVENTS_REDIS_URL`. Events beyond about 10,000 unread are lost.
 
 ## Status
 | Story | State |
@@ -109,4 +110,5 @@ Postgres tables (created at startup from `services/analytics/migrations/001_init
 | S19 session history | Pushed, #20 closed |
 | S20 clear history | Pushed, #21 closed |
 | S21 exact analytics counting | Pushed, #22 closed |
-| S22 analytics consumer | In progress |
+| S22 analytics consumer | Pushed, #23 closed |
+| S23 analytics queries | In progress |

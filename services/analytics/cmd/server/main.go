@@ -8,48 +8,83 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"github.com/sh4dex/microservices-calculator/libs/httpkit"
+	"github.com/sh4dex/microservices-calculator/services/analytics/internal/consumer"
+	"github.com/sh4dex/microservices-calculator/services/analytics/internal/service"
 	"github.com/sh4dex/microservices-calculator/services/analytics/internal/store"
 )
 
 const migrationTimeout = 30 * time.Second
 
+// application is the service wired to its stores.
+type application struct {
+	handler http.Handler
+	migrate func(context.Context) error
+	// consume counts events until its context is cancelled.
+	consume func(context.Context)
+	close   func()
+}
+
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	app, pool, err := newApp(os.Getenv("DATABASE_URL"), logger)
+	app, err := newApp(os.Getenv("DATABASE_URL"), os.Getenv("EVENTS_REDIS_URL"), logger)
 	if err != nil {
 		logger.Error("startup", "error", err.Error())
 		os.Exit(1)
 	}
+	ctx, stop := context.WithCancel(context.Background())
+	var consuming sync.WaitGroup
 	// The healthcheck run of the binary only probes the running server.
 	if !slices.Contains(os.Args[1:], "-healthcheck") {
-		ctx, cancel := context.WithTimeout(context.Background(), migrationTimeout)
-		err := store.Migrate(ctx, pool)
+		migration, cancel := context.WithTimeout(ctx, migrationTimeout)
+		err := app.migrate(migration)
 		cancel()
 		if err != nil {
 			logger.Error("startup", "error", err.Error())
 			os.Exit(1)
 		}
+		consuming.Go(func() { app.consume(ctx) })
 	}
-	code := httpkit.Main(app, logger)
-	pool.Close()
+	code := httpkit.Main(app.handler, logger)
+	stop()
+	consuming.Wait()
+	app.close()
 	os.Exit(code)
 }
 
-func newApp(databaseURL string, logger *slog.Logger) (http.Handler, *pgxpool.Pool, error) {
+func newApp(databaseURL, eventsURL string, logger *slog.Logger) (*application, error) {
 	// pgx also accepts empty and keyword/value strings, so the scheme is checked here.
 	if !strings.HasPrefix(databaseURL, "postgres://") && !strings.HasPrefix(databaseURL, "postgresql://") {
-		return nil, nil, errors.New("DATABASE_URL must be a postgres:// URL")
+		return nil, errors.New("DATABASE_URL must be a postgres:// URL")
 	}
+	eventsOptions, err := redis.ParseURL(eventsURL)
+	if err != nil {
+		// The parse error can quote the URL, password included.
+		return nil, errors.New("EVENTS_REDIS_URL is missing or invalid")
+	}
+	eventsOptions.ContextTimeoutEnabled = true
 	pool, err := pgxpool.New(context.Background(), databaseURL)
 	if err != nil {
-		return nil, nil, errors.New("DATABASE_URL is invalid")
+		return nil, errors.New("DATABASE_URL is invalid")
 	}
+	events := redis.NewClient(eventsOptions)
+	analytics := service.New(store.NewPostgres(pool))
 
 	router := httpkit.NewRouter(logger)
+	// Only the database is critical: totals can be read while events are down.
 	httpkit.RegisterHealth(router, pool.Ping)
-	return router, pool, nil
+	return &application{
+		handler: router,
+		migrate: func(ctx context.Context) error { return store.Migrate(ctx, pool) },
+		consume: consumer.New(events, analytics, logger).Run,
+		close: func() {
+			_ = events.Close()
+			pool.Close()
+		},
+	}, nil
 }

@@ -76,6 +76,28 @@ curl -s -m 3 -o /dev/null -X DELETE -H "Cookie: $cookie" "$base/api/history"
 [[ $(history "$cookie") == '{"entries":[]}' ]] || fail "history not cleared: $(history "$cookie")"
 echo "ok: a session reads and clears its own history only"
 
+counted() { docker compose exec -T postgres sh -c 'psql -tA -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count FROM calculations"'; }
+awaits() { # the exact count expected
+  for _ in $(seq 40); do [[ $(counted) == "$1" ]] && return; read -rt 0.5 <> <(:) || true; done
+  fail "analytics counted $(counted), want $1"
+}
+drained() { # nothing unread or unacknowledged is left for analytics
+  docker compose exec -T redis-events redis-cli --raw xinfo groups calculations.completed |
+    awk '$0=="name"{getline; g=$0} g=="analytics" && $0=="pending"{getline; p=$0} g=="analytics" && $0=="lag"{getline; l=$0} END{exit !(p=="0" && l=="0")}'
+}
+# Nothing else may be calculating while this runs.
+for attempt in $(seq 120); do
+  drained && break
+  [[ $attempt == 120 ]] && fail "analytics did not finish the earlier events"
+  read -rt 1 <> <(:) || true
+done
+before=$(counted)
+docker compose stop analytics >/dev/null 2>&1
+for _ in $(seq 5); do [[ $(calculate -H "Cookie: $cookie") == 200 ]] || fail "a calculation failed without analytics"; done
+docker compose up -d --wait --wait-timeout 60 analytics >/dev/null 2>&1
+awaits $((before + 5))
+echo "ok: calculations made while analytics was down are counted exactly once"
+
 stopped=""
 trap '[[ -z $stopped ]] || docker start "$stopped" >/dev/null' EXIT
 for pair in calculation:/api/calculations/healthz session:/api/sessions/healthz history:/api/history/healthz analytics:/api/analytics/healthz web:/; do

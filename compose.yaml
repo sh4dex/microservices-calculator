@@ -147,6 +147,8 @@ services:
       dockerfile: services/analytics/Dockerfile
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-calculator}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-analytics}?sslmode=disable
+      # Calculation events; totals can be read without it, so nothing waits for it.
+      EVENTS_REDIS_URL: redis://redis-events:6379
     labels:
       - traefik.enable=true
       - traefik.http.routers.analytics.rule=PathPrefix(`/api/analytics`) || PathPrefix(`/api/status`) || PathPrefix(`/docs`)

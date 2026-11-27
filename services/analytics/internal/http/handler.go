@@ -4,7 +4,6 @@ package http
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -35,8 +34,7 @@ func query(read func(context.Context, *gin.Context) (any, error)) gin.HandlerFun
 		case errors.Is(err, service.ErrUnknownOperator):
 			httpkit.WriteError(c, &httpkit.Error{Code: "NOT_FOUND", Message: "Unknown operator"})
 		case err != nil:
-			down := &httpkit.Error{Code: "DEPENDENCY_UNAVAILABLE", Message: "A dependency is unavailable"}
-			httpkit.WriteError(c, fmt.Errorf("%w: %v", down, err))
+			httpkit.Unavailable(c, err)
 		default:
 			c.JSON(http.StatusOK, answer)
 		}

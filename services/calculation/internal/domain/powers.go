@@ -16,7 +16,7 @@ func power(base, exponent decimal.Decimal) (decimal.Decimal, error) {
 	case base.IsNegative():
 		return base, ErrUndefinedResult
 	}
-	return fromFloat(math.Pow(base.InexactFloat64(), exponent.InexactFloat64()))
+	return fromFloat(base, math.Pow(base.InexactFloat64(), exponent.InexactFloat64()))
 }
 
 // wholePower is exact, except that a negative exponent divides.
@@ -55,15 +55,19 @@ func squareRoot(value decimal.Decimal) (decimal.Decimal, error) {
 	if value.IsNegative() {
 		return value, ErrNegativeSqrt
 	}
-	return fromFloat(math.Sqrt(value.InexactFloat64()))
+	return fromFloat(value, math.Sqrt(value.InexactFloat64()))
 }
 
-// fromFloat brings back a float64 result, which carries about 16 digits.
-func fromFloat(value float64) (decimal.Decimal, error) {
+// Below this a float64 keeps ever fewer digits, down to none.
+const smallestNormal = 0x1p-1022
+
+// fromFloat brings back the float64 result computed from input, which carries about 16 digits.
+func fromFloat(input decimal.Decimal, value float64) (decimal.Decimal, error) {
 	switch {
 	case math.IsNaN(value):
 		return decimal.Zero, ErrUndefinedResult
-	case math.IsInf(value, 0):
+	case math.IsInf(value, 0),
+		!input.IsZero() && min(math.Abs(input.InexactFloat64()), math.Abs(value)) < smallestNormal:
 		return decimal.Zero, ErrResultTooLarge
 	}
 	return decimal.NewFromFloat(value), nil

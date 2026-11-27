@@ -118,6 +118,9 @@ func (c *Consumer) step(ctx context.Context) error {
 }
 
 func (c *Consumer) handle(ctx context.Context, message redis.XMessage) {
+	if ctx.Err() != nil {
+		return // shutting down: what is not acknowledged is delivered again
+	}
 	session, entry, ok := decode(message.Values)
 	if !ok {
 		// It can never succeed, so it is acknowledged rather than retried forever.

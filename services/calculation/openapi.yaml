@@ -17,13 +17,25 @@ paths:
               properties:
                 expression:
                   type: string
-                  maxLength: 256
+                  maxLength: 1100
                   description: |
                     Numbers with + - * / ^ √ % and parentheses, nested 32 deep at most.
                     A bare b% right of + or - is that share of the left side, otherwise b/100.
                     Division keeps 20 decimal places, or 20 significant digits below 1.
                   example: (5-8)*10
       responses:
+        "429":
+          description: Rate limit exceeded, answered by the gateway as plain text
+        "500":
+          description: Unexpected failure (INTERNAL)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: The gateway's session check could not reach its store (DEPENDENCY_UNAVAILABLE)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "200":
           description: The result
           content:

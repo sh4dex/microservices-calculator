@@ -14,7 +14,7 @@ import (
 const (
 	stream = "calculations.completed"
 	// maxLength bounds the stream; consumers further behind than this lose events.
-	maxLength = 10_000
+	maxLength = 200_000
 )
 
 // Redis appends events to a Redis stream.

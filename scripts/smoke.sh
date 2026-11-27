@@ -124,6 +124,7 @@ for path in / /api/analytics/summary /api/calculations /docs; do expect_header "
 expect_header / "cache-control: no-cache"
 asset=$(curl -s -m 3 "$base/" | grep -oE '/assets/[^"]+\.js')
 expect_header "$asset" "cache-control: public, max-age=31536000, immutable"
+curl -s -m 3 -D - -o /dev/null -H 'Accept-Encoding: gzip' "$base$asset" | grep -qi '^content-encoding: gzip' || fail "$asset is not compressed"
 [[ $(status /assets/missing.js) == 404 ]] || fail "a missing asset answers the page"
 grep -q "^content-security-policy: default-src 'self'" <<<"$(headers /)" || fail "the web app has no content security policy"
 for path in /api/analytics/summary /api/calculations /api/status; do expect_header "$path" "cache-control: no-store"; done

@@ -2,7 +2,6 @@ package httpkit
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -24,8 +23,7 @@ func RegisterHealth(r gin.IRoutes, check Check) {
 			ctx, cancel := context.WithTimeout(c.Request.Context(), readyTimeout)
 			defer cancel()
 			if err := check(ctx); err != nil {
-				down := &Error{Code: codeDependencyDown, Message: "A dependency is unavailable"}
-				WriteError(c, fmt.Errorf("%w: %v", down, err))
+				Unavailable(c, err)
 				return
 			}
 		}

@@ -10,7 +10,7 @@ import (
 )
 
 // maxCount is more than the longest expression the calculator accepts can hold.
-const maxCount = 256
+const maxCount = 1100
 
 // ErrInvalid marks a calculation that can never be recorded, however often it is tried.
 var ErrInvalid = errors.New("invalid calculation")

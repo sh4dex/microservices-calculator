@@ -24,9 +24,10 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: make lint
-      # The store tests start Redis and Postgres containers with the runner's Docker.
-      - run: make test
+      # Runs every test. The store tests start Redis and Postgres containers with the runner's Docker.
       - run: make coverage
+      # Builds the images, starts the stack and checks it through the gateway.
+      - run: make smoke
       - uses: actions/upload-artifact@v7
         with:
           name: coverage

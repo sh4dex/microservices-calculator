@@ -67,8 +67,19 @@ func TestEvaluate(t *testing.T) {
 			t.Errorf("err = %v after %v", err, time.Since(start))
 		}
 	})
+	t.Run("rejects a long chain on a huge number within a second", func(t *testing.T) {
+		chain := "9^999" + strings.Repeat("*9^999", 90) + strings.Repeat("/7", 270)
+		start := time.Now()
+
+		_, _, err := domain.Evaluate(chain)
+
+		if !errors.Is(err, domain.ErrResultTooLarge) || time.Since(start) > time.Second {
+			t.Errorf("err = %v after %v", err, time.Since(start))
+		}
+	})
+	t.Run("comes back from a large intermediate value", results(map[string]string{"9^999*9^999*9^999/9^999/9^999-9^999": "0"}))
 	t.Run("raises before applying a minus", results(map[string]string{"-2^2": "-4", "(-2)^2": "4"}))
-	t.Run("raises to fractional powers", results(map[string]string{"4^0.5": "2", "-8^0.5": "-2.8284271247461903"}))
+	t.Run("raises to fractional powers", results(map[string]string{"4^0.5": "2", "-8^0.5": "-2.8284271247461903", "0^0.5": "0"}))
 	t.Run("takes square roots", results(map[string]string{"√9": "3", "√0": "0", "√2.25": "1.5", "√√16": "2", "-√9": "-3", "√(5+4)*2": "6", "√4^3": "8"}))
 	t.Run("reads percent as a share of the left side of + and -", results(map[string]string{
 		"50+10%": "55", "50-10%": "45", "2*3+10%": "6.6", "50+10%+10%": "60.5", "(50+10%)*2": "110",
@@ -119,6 +130,12 @@ func TestEvaluate(t *testing.T) {
 			"a negative result over 1000":    {"-10^500*10^500", "RESULT_TOO_LARGE", -1},
 			"many large factors":             {strings.Repeat("9^999*", 41) + "9", "RESULT_TOO_LARGE", -1},
 			"a quotient over 1000 digits":    {"1/10^500/10^500", "RESULT_TOO_LARGE", -1},
+			"a quotient beyond decimals":     {"1" + strings.Repeat("/9^999", 11), "RESULT_TOO_LARGE", -1},
+			"a root of a number below float": {"√(0.1^400)", "RESULT_TOO_LARGE", -1},
+			"a root of a subnormal number":   {"√(0.1^320)", "RESULT_TOO_LARGE", -1},
+			"a power of a number below it":   {"(0.1^400)^0.5", "RESULT_TOO_LARGE", -1},
+			"a fractional power below float": {"0.5^10000.5", "RESULT_TOO_LARGE", -1},
+			"a negative power of a huge one": {"(10^999)^-0.5", "RESULT_TOO_LARGE", -1},
 			"division by zero":               {"5/0", "DIVISION_BY_ZERO", -1},
 			"a zero subexpression":           {"1/(2-2)", "DIVISION_BY_ZERO", -1},
 			"zero by zero":                   {"0/0", "DIVISION_BY_ZERO", -1},

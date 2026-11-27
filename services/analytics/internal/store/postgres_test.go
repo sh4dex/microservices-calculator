@@ -61,6 +61,17 @@ func TestPostgres(t *testing.T) {
 	}
 	migrations.Wait()
 
+	t.Run("indexes the age that pruning searches by", func(t *testing.T) {
+		var found bool
+
+		err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_indexes
+			WHERE tablename = 'processed_calculations' AND indexdef LIKE '%(created_at)')`).Scan(&found)
+
+		if err != nil || !found {
+			t.Errorf("found = %v, %v", found, err)
+		}
+	})
+
 	reset := func(t *testing.T) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, "TRUNCATE processed_calculations, operations; UPDATE calculations SET count = 0"); err != nil {

@@ -25,7 +25,12 @@ func divide(l, r decimal.Decimal) (decimal.Decimal, error) {
 		return r, ErrDivisionByZero
 	}
 	// Without its trailing zeros a quotient looks 20 places long to the power limit.
-	return decimal.NewFromString(l.DivRound(r, placesFor(l, r)).String())
+	quotient, err := decimal.NewFromString(l.DivRound(r, placesFor(l, r)).String())
+	if err != nil {
+		// Only a quotient with more decimal places than can be read back fails.
+		return r, ErrResultTooLarge
+	}
+	return quotient, nil
 }
 
 // placesFor returns the decimal places that give a quotient 20 significant

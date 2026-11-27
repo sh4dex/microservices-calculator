@@ -45,6 +45,16 @@ func TestAnalyticsRecord(t *testing.T) {
 		}
 	})
 
+	t.Run("records as many operators as the longest expression holds", func(t *testing.T) {
+		store := &fakeStore{}
+
+		err := service.New(store).Record(ctx, service.Calculation{ID: id, Operators: map[string]int{"negation": 1100}})
+
+		if err != nil || len(store.recorded) != 1 {
+			t.Errorf("err = %v, recorded = %v", err, store.recorded)
+		}
+	})
+
 	t.Run("rejects as invalid, without storing", func(t *testing.T) {
 		for name, calculation := range map[string]service.Calculation{
 			"a missing id":     {},
@@ -52,7 +62,7 @@ func TestAnalyticsRecord(t *testing.T) {
 			"an unknown name":  {ID: id, Operators: map[string]int{"modulo": 1}},
 			"a zero count":     {ID: id, Operators: map[string]int{"plus": 0}},
 			"a negative count": {ID: id, Operators: map[string]int{"plus": -1}},
-			"an absurd count":  {ID: id, Operators: map[string]int{"plus": 257}},
+			"an absurd count":  {ID: id, Operators: map[string]int{"plus": 1101}},
 		} {
 			t.Run(name, func(t *testing.T) {
 				store := &fakeStore{}

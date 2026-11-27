@@ -79,7 +79,7 @@ Interactive documentation: **http://localhost/docs** (Swagger UI, loaded from un
 | `GET /api/status` | `{status, services}`; 200 even when degraded | |
 | `GET /api/<name>/healthz`, `/api/<name>/openapi.yaml` | liveness and spec; `<name>` is `calculations`, `sessions`, `history` or `analytics` | |
 
-Expressions use `+ - * / ^ √ % ( )`, digits, points and spaces: 256 characters and 32 nested parentheses at most. Results are strings, so no precision is lost, and at most 1000 digits long.
+Expressions use `+ - * / ^ √ % ( )`, digits, points and spaces: 1100 characters (room to continue from the longest result) and 32 nested parentheses at most. Results are strings, so no precision is lost, and at most 1000 digits long.
 
 ### Examples
 
@@ -163,17 +163,18 @@ Container healthchecks run `server -healthcheck`, which probes `/healthz` (the i
 | Traefik over Nginx | Routing, rate limits, auth and load balancing declared as Compose labels, with no config file to reload |
 | Numbers | `shopspring/decimal`, so `0.1+0.2` is `0.3`. Division keeps 20 decimal places, or 20 significant digits below 1. Whole powers are exact; `√` and fractional powers use float64 |
 | Parser | Hand-written recursive descent with precedence climbing into a tree: positions in errors, unary and postfix operators, no `eval` |
-| Limits | 256 characters, 32 parentheses, 1000-digit results and powers, 1 MB bodies. A 90 s fuzz run of the parser found no panic |
+| Limits | 1100 characters, 32 parentheses, 1000-digit results and powers, about 10,000 digits for intermediate values, 1 MB bodies. A 90 s fuzz run of the parser found no panic |
 | Errors | Domain errors carry a code; one table in `libs/httpkit` maps codes to statuses; unknown errors become `INTERNAL` |
 | Sessions | Anonymous, 128-bit random id, `HttpOnly; Secure; SameSite=Strict` cookie without expiry; 30 min sliding TTL. The web app opens one per page load |
 | Auth | Traefik ForwardAuth asks Session `/auth` through an unpublished entrypoint, so the check is load balanced and retried; it overwrites any client `X-Session-ID` |
+| Isolation | Each store shares a private network with its users only. Traefik reads Docker through a socket proxy that allows no changes (it can still read container settings, passwords included) |
 | Events | Redis Stream with one consumer group per reader. Entries are acknowledged after they are stored and reclaimed if a consumer dies |
 | Exact counting | One transaction: record the calculation id (a repeat stops there), add one, upsert the operators in name order. Tested with 1,000 concurrent calculations and 1,000 copies of one |
 | History | A Redis list per session, newest 50; one Lua script both dedupes and appends |
 | CORS | None needed: one origin serves the app and the API |
 | Frontend | Vite + React + TypeScript; all input rules live in a pure reducer; the display is not a text field, so nothing can be pasted into it |
 | Docs | Hand-written `openapi.yaml` per service, served by the service; handler answers are tested against it |
-| Logs | `log/slog` JSON with the request id; no cookies or client addresses |
+| Logs | `log/slog` JSON with the request id; no cookies or client addresses. Docker keeps 3 files of 10 MB per container |
 
 ### Caching, TTL and limits
 
@@ -184,10 +185,11 @@ Container healthchecks run `server -healthcheck`, which probes `/healthz` (the i
 | `/api/*` | `no-store`; no result cache, since evaluating is cheaper than a lookup |
 | Session | 30 minutes, restarted by each protected request |
 | History | 50 entries, 30 minutes after the last write or read |
-| Event stream | about 10,000 entries, no time limit |
+| Event stream | about 200,000 entries (over an hour at peak), no time limit |
 | Counted ids | 7 days |
 | Counters | kept |
 | Rate limit | 50 requests per second per client on the API, bursts of 100 |
+| Memory | Capped per container: Go services 128 MB, web and socket proxy 64 MB, session and history Redis 256 MB, Traefik and Postgres 512 MB, event Redis 1 GB |
 
 ### Availability
 
@@ -211,15 +213,15 @@ Two replicas, restart policies, healthchecks, start-up ordering, graceful shutdo
 | Availability | Best effort on a single host |
 | History retention | The session: 30 minutes of inactivity |
 | Analytics retention | Aggregate counts kept; no session, expression or result stored in Postgres |
-| Personal data | None collected. Note that the event stream holds session ids and expressions until about 10,000 newer events push them out |
+| Personal data | None collected. Note that the event stream holds session ids and expressions until about 200,000 newer events push them out |
 | Out of scope | Accounts, authentication of people, HTTPS termination, multi-host deployment |
 
 ## Known limitations
 
 - An event that cannot be published (redis-events down) is not retried: history and counts miss it.
-- A consumer further behind than about 10,000 events loses the oldest.
+- A consumer further behind than about 200,000 events loses the oldest.
 - Two tabs share one cookie: opening a second tab moves both to the new session.
-- Very small numbers can be refused as too large, for example `(1/3)^60`: the 1000-digit limit counts decimal places.
+- Very small numbers can be refused as too large, for example `(1/3)^60` (the 1000-digit limit counts decimal places) or `√(0.1^400)` (roots and fractional powers cannot work below about 2.2e−308).
 - `/api/status` asks one replica of each service per check.
 - The API documentation lists health paths as the service serves them (`/healthz`), not their gateway paths.
 
@@ -235,13 +237,14 @@ Needs Go 1.26, Node 24 and Docker (store tests start real Redis and Postgres con
 | `make smoke` | Against the running stack (set `HTTP_PORT` if needed): routes, sessions, history, exact counts across an outage, headers, replica failover, rate limit |
 | `go test ./internal/domain -run '^$' -fuzz=FuzzEvaluate -fuzztime=60s` (in `services/calculation`) | Fuzzes the parser |
 
-Stories were built test first. CI runs lint, tests and coverage on every push.
+Stories were built test first. CI runs lint, tests with coverage and the smoke script on pushes to `main` and on pull requests.
 
 ## Repository
 
 ```
 libs/httpkit/        errors, router, decoding, health, server (shared by the services)
-services/<name>/     cmd/server, internal/{domain,service,store,consumer,http}, openapi.yaml, Dockerfile
+services/<name>/     cmd/server, internal/{domain,service,store,consumer,http}, openapi.yaml
+services/Dockerfile  builds any Go service (SERVICE build argument)
 web/                 React app: calculator/ (pure rules), api/, components/, hooks/
 compose.yaml         the whole system, routing included
 scripts/smoke.sh     end-to-end checks

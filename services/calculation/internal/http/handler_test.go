@@ -132,7 +132,7 @@ func TestCreateCalculation(t *testing.T) {
 			"division by zero":                  {`{"expression":"5/0"}`, 422, "DIVISION_BY_ZERO", -1},
 			"zero by zero":                      {`{"expression":"0/0"}`, 422, "DIVISION_BY_ZERO", -1},
 			"a zero subexpression":              {`{"expression":"1/(2-2)"}`, 422, "DIVISION_BY_ZERO", -1},
-			"257 characters":                    {`{"expression":"` + strings.Repeat("1", 257) + `"}`, 400, "INVALID_FIELD", -1},
+			"1101 characters":                   {`{"expression":"` + strings.Repeat("1", 1101) + `"}`, 400, "INVALID_FIELD", -1},
 			"a body over 1 MB":                  {`{"expression":"` + strings.Repeat("1", 1<<20) + `"}`, 413, "PAYLOAD_TOO_LARGE", -1},
 		} {
 			t.Run(name, func(t *testing.T) {
@@ -150,10 +150,16 @@ func TestCreateCalculation(t *testing.T) {
 	})
 
 	t.Run("counts characters, not bytes", func(t *testing.T) {
-		calculate(t, `{"expression":"`+strings.Repeat("√", 255)+`1"}`)
+		calculate(t, `{"expression":"`+strings.Repeat("√", 1099)+`1"}`)
 	})
 
-	t.Run("accepts 256 characters", func(t *testing.T) {
-		calculate(t, `{"expression":"1+`+strings.Repeat("1", 254)+`"}`)
+	t.Run("accepts 1100 characters", func(t *testing.T) {
+		calculate(t, `{"expression":"0*`+strings.Repeat("1", 1098)+`"}`)
+	})
+
+	t.Run("continues from the longest result", func(t *testing.T) {
+		longest := calculate(t, `{"expression":"-10^999"}`).Result
+
+		calculate(t, `{"expression":"(`+longest+`)+1"}`)
 	})
 }

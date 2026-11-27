@@ -18,3 +18,5 @@ CREATE TABLE IF NOT EXISTS processed_calculations (
     id         uuid        PRIMARY KEY,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Pruning searches by age.
+CREATE INDEX IF NOT EXISTS processed_calculations_created_at ON processed_calculations (created_at);

@@ -7,6 +7,13 @@ paths:
     post:
       summary: Open an anonymous session
       responses:
+        "429":
+          description: Rate limit exceeded, answered by the gateway as plain text
+        "500":
+          description: Unexpected failure (INTERNAL)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "201":
           description: Session created, kept for 30 minutes. No body.
           headers:

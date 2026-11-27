@@ -9,6 +9,10 @@ import (
 // maxResultDigits is the longest result worth sending.
 const maxResultDigits = 1000
 
+// maxBits (about 10,000 digits) bounds the numbers worked with on the way to a
+// result: a long expression on huge ones would otherwise take seconds.
+const maxBits = 33_220
+
 func countDigits(number string) int {
 	return len(number) - strings.Count(number, "-") - strings.Count(number, ".")
 }
@@ -113,7 +117,11 @@ func (o operation) eval() (decimal.Decimal, error) {
 	if _, bare := o.right.(percent); bare && o.additive {
 		right = left.Mul(right)
 	}
-	return o.operator.apply(left, right)
+	result, err := o.operator.apply(left, right)
+	if err == nil && result.Coefficient().BitLen() > maxBits {
+		return result, ErrResultTooLarge
+	}
+	return result, err
 }
 
 // Evaluate returns the result of an expression written with + - * / ^ √ % ( ),

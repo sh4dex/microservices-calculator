@@ -19,7 +19,7 @@ func FuzzEvaluate(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, expression string) {
 		// The handler refuses anything longer.
-		if utf8.RuneCountInString(expression) > 256 {
+		if utf8.RuneCountInString(expression) > 1100 {
 			t.Skip()
 		}
 

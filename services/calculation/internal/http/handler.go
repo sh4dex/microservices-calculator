@@ -10,8 +10,9 @@ import (
 	"github.com/sh4dex/microservices-calculator/services/calculation/internal/service"
 )
 
-// maxExpression bounds the work and the recursion one request can cause.
-const maxExpression = 256
+// maxExpression bounds the work and the recursion one request can cause. It
+// leaves room to continue from the longest result.
+const maxExpression = 1100
 
 // Register adds the calculation routes.
 func Register(router gin.IRoutes, calculator *service.Calculator) {
@@ -31,7 +32,7 @@ func create(c *gin.Context, calculator *service.Calculator) {
 		invalidField(c, `"expression" is required`)
 		return
 	case utf8.RuneCountInString(*request.Expression) > maxExpression:
-		invalidField(c, `"expression" is longer than 256 characters`)
+		invalidField(c, `"expression" is longer than 1100 characters`)
 		return
 	}
 	// The gateway sets this header from the session cookie.

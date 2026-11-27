@@ -74,6 +74,18 @@ func publish(t *testing.T, client *redis.Client, id string) {
 	}
 }
 
+// stopper asks the consumer to stop while it records.
+type stopper struct {
+	stop  context.CancelFunc
+	calls int
+}
+
+func (s *stopper) Record(context.Context, string, service.Entry) error {
+	s.calls++
+	s.stop()
+	return nil
+}
+
 // run consumes until the test ends.
 func run(t *testing.T, client *redis.Client, r *recorder) {
 	t.Helper()
@@ -174,6 +186,21 @@ func TestConsumer(t *testing.T) {
 		eventually(t, "all acknowledged", func() bool { return pending() == 0 })
 		if len(r.got) != 1 {
 			t.Errorf("recorded %v", r.got)
+		}
+	})
+
+	t.Run("starts no other event once it is stopping", func(t *testing.T) {
+		fresh(t)
+		publish(t, client, "one")
+		publish(t, client, "two")
+		stopping, cancel := context.WithCancel(ctx)
+		defer cancel()
+		r := &stopper{stop: cancel}
+
+		consumer.New(client, r, slog.New(slog.NewJSONHandler(io.Discard, nil))).Run(stopping)
+
+		if r.calls != 1 {
+			t.Errorf("recorded %d events, want 1", r.calls)
 		}
 	})
 

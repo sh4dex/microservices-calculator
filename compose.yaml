@@ -6,9 +6,18 @@ x-healthcheck: &timing
   retries: 5
   start_period: 10s
 
+# Without a limit the logs fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 # The Go images have no shell, so the binary probes itself.
 x-service: &service
   restart: unless-stopped
+  mem_limit: 128m
+  logging: *logging
   deploy:
     replicas: 2
   healthcheck:
@@ -18,6 +27,8 @@ x-service: &service
 x-redis: &redis
   image: redis:8.12.0-alpine
   restart: unless-stopped
+  mem_limit: 256m
+  logging: *logging
   healthcheck:
     <<: *timing
     test: ["CMD", "redis-cli", "ping"]
@@ -25,12 +36,15 @@ x-redis: &redis
 services:
   traefik:
     image: traefik:v3.8.0
+    mem_limit: 512m
     restart: unless-stopped
+    logging: *logging
     healthcheck:
       <<: *timing
       test: ["CMD", "traefik", "healthcheck", "--ping"]
     command:
       - --providers.docker=true
+      - --providers.docker.endpoint=tcp://docker-proxy:2375
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=calculator-edge
       - --entrypoints.web.address=:80
@@ -62,15 +76,34 @@ services:
       # Back through the gateway, so the check gets the short dial timeout and the retry.
       - traefik.http.middlewares.session-auth.forwardauth.address=http://127.0.0.1:8081/auth
       - traefik.http.middlewares.session-auth.forwardauth.authResponseHeaders=X-Session-ID
+    depends_on:
+      docker-proxy:
+        condition: service_healthy
+    networks: [edge, socket]
+
+  # The only holder of the Docker socket. It lets the gateway list containers and
+  # follow events, and refuses everything that changes something.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:v0.4.2
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *logging
+    environment:
+      CONTAINERS: 1
+    healthcheck:
+      <<: *timing
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks: [edge]
+    networks: [socket]
 
   calculation:
     <<: *service
     build:
       context: .
-      dockerfile: services/calculation/Dockerfile
+      dockerfile: services/Dockerfile
+      args:
+        SERVICE: calculation
     environment:
       # Events for history and analytics. Calculating works without it, so nothing waits for it.
       REDIS_URL: redis://redis-events:6379
@@ -94,7 +127,7 @@ services:
       - traefik.http.routers.calculation-spec.middlewares=api,calculation-spec
       - traefik.http.middlewares.calculation-spec.replacepath.path=/openapi.yaml
       - traefik.http.routers.calculation-spec.service=calculation
-    networks: [edge, backend]
+    networks: [edge, events]
 
   session:
     <<: *service
@@ -103,7 +136,9 @@ services:
         condition: service_healthy
     build:
       context: .
-      dockerfile: services/session/Dockerfile
+      dockerfile: services/Dockerfile
+      args:
+        SERVICE: session
     environment:
       REDIS_URL: redis://redis-sessions:6379
     labels:
@@ -133,7 +168,7 @@ services:
       - traefik.http.routers.session-spec.middlewares=api,session-spec
       - traefik.http.middlewares.session-spec.replacepath.path=/openapi.yaml
       - traefik.http.routers.session-spec.service=session
-    networks: [edge, backend]
+    networks: [edge, sessions]
 
   history:
     <<: *service
@@ -142,7 +177,9 @@ services:
         condition: service_healthy
     build:
       context: .
-      dockerfile: services/history/Dockerfile
+      dockerfile: services/Dockerfile
+      args:
+        SERVICE: history
     environment:
       REDIS_URL: redis://redis-history:6379
       # Calculation events; reading history works without it, so nothing waits for it.
@@ -166,7 +203,7 @@ services:
       - traefik.http.routers.history-spec.middlewares=api,history-spec
       - traefik.http.middlewares.history-spec.replacepath.path=/openapi.yaml
       - traefik.http.routers.history-spec.service=history
-    networks: [edge, backend]
+    networks: [edge, history, events]
 
   analytics:
     <<: *service
@@ -175,7 +212,9 @@ services:
         condition: service_healthy
     build:
       context: .
-      dockerfile: services/analytics/Dockerfile
+      dockerfile: services/Dockerfile
+      args:
+        SERVICE: analytics
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-calculator}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-analytics}?sslmode=disable
       # Calculation events; totals can be read without it, so nothing waits for it.
@@ -201,10 +240,12 @@ services:
       - traefik.http.routers.analytics-spec.middlewares=api,analytics-spec
       - traefik.http.middlewares.analytics-spec.replacepath.path=/openapi.yaml
       - traefik.http.routers.analytics-spec.service=analytics
-    networks: [edge, backend]
+    networks: [edge, database, events]
 
   web:
+    mem_limit: 64m
     restart: unless-stopped
+    logging: *logging
     deploy:
       replicas: 2
     healthcheck:
@@ -223,22 +264,26 @@ services:
 
   redis-sessions:
     <<: *redis
-    networks: [backend]
+    networks: [sessions]
 
   redis-history:
     <<: *redis
-    networks: [backend]
+    networks: [history]
 
   redis-events:
     <<: *redis
+    # Room for the full stream of the longest expressions.
+    mem_limit: 1g
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis-events-data:/data
-    networks: [backend]
+    networks: [events]
 
   postgres:
     image: postgres:18.7-alpine
+    mem_limit: 512m
     restart: unless-stopped
+    logging: *logging
     healthcheck:
       <<: *timing
       # TCP, so the temporary socket-only server of the first start does not count.
@@ -249,12 +294,21 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-analytics}
     volumes:
       - postgres-data:/var/lib/postgresql
-    networks: [backend]
+    networks: [database]
 
 networks:
   edge:
     name: calculator-edge
-  backend:
+  # None of these reaches outside. Each store shares one with its users only.
+  socket:
+    internal: true
+  sessions:
+    internal: true
+  history:
+    internal: true
+  events:
+    internal: true
+  database:
     internal: true
 
 volumes:

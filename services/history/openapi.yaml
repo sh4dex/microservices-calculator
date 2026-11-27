@@ -8,6 +8,13 @@ paths:
       summary: The calculations of the current session
       description: Newest first, 50 at most. Requires the session cookie; the gateway turns it into X-Session-ID.
       responses:
+        "429":
+          description: Rate limit exceeded, answered by the gateway as plain text
+        "500":
+          description: Unexpected failure (INTERNAL)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "200":
           description: The entries, possibly none
           content:
@@ -33,6 +40,13 @@ paths:
     delete:
       summary: Clear the history of the current session
       responses:
+        "429":
+          description: Rate limit exceeded, answered by the gateway as plain text
+        "500":
+          description: Unexpected failure (INTERNAL)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "204":
           description: Cleared, also when it was already empty
         "401":

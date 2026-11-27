@@ -3,7 +3,6 @@ package http
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -49,8 +48,7 @@ func forSession(handle func(c *gin.Context, session string) error) gin.HandlerFu
 			return
 		}
 		if err := handle(c, session); err != nil {
-			down := &httpkit.Error{Code: "DEPENDENCY_UNAVAILABLE", Message: "A dependency is unavailable"}
-			httpkit.WriteError(c, fmt.Errorf("%w: %v", down, err))
+			httpkit.Unavailable(c, err)
 		}
 	}
 }

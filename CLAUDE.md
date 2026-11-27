@@ -25,7 +25,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 |---|---|
 | `make test` | Go tests with `-race` in every module, then Vitest. Session store tests need Docker (testcontainers) |
 | `make lint` | gofmt, go vet, ESLint, tsc |
-| `make coverage` | `coverage/go.html` (all Go modules) and `web/coverage/index.html`; CI (`.github/workflows/ci.yml`) runs lint, test, coverage |
+| `make coverage` | `coverage/go.html` (all Go modules) and `web/coverage/index.html`; CI (`.github/workflows/ci.yml`) runs lint, coverage (which runs the tests), smoke |
 | `HTTP_PORT=18080 make smoke` | Builds and starts the stack, checks health, routes and replica failover; leaves it running |
 | `docker compose down` | Stops the stack |
 | `go test ./internal/domain -run '^$' -fuzz=FuzzEvaluate -fuzztime=60s` (in `services/calculation`) | Fuzzes the parser |
@@ -41,10 +41,11 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - Component tests check wiring and rendering; input rules are tested on the reducer.
 
 ## Layout
-- `libs/httpkit`: error envelope and code-to-status table, router (request ID, JSON log, recovery), strict JSON decoding, `/healthz` and `/readyz`, server timeouts, shutdown, `-healthcheck`.
+- `libs/httpkit`: error envelope and code-to-status table, router (request ID, JSON log, recovery), strict JSON decoding, `/healthz` and `/readyz`, `Unavailable` (the 503 for a failed dependency), server timeouts, shutdown, `-healthcheck`.
 - `services/{calculation,session,history,analytics}`: `cmd/server` wires each service. Calculation has `internal/{domain,service,http,events}`, session `internal/{http,service,store}` (Redis), history also `consumer`; analytics `internal/{http,service,store,consumer}` (Postgres) and `migrations`.
 - `web/src`: `calculator/` pure key mapping, reducer and serializer, `api/`, `hooks/useKeyboard`, `components/`.
-- `compose.yaml`: Traefik routing is in labels; health routers need a higher priority than path-prefix routers.
+- `services/Dockerfile` builds every Go service (`SERVICE` build argument; base pinned by digest).
+- `compose.yaml`: every service uses the `logging` anchor (3 files of 10 MB) and has a `mem_limit`; each store shares an internal network with its users only; Traefik reads Docker through `docker-proxy`; Traefik routing is in labels; health routers need a higher priority than path-prefix routers.
 
 ## Conventions
 - Errors: `{"error":{"code","message","position?"},"requestId"}`. A new code needs a status in `libs/httpkit/errors.go`; unlisted codes answer 500.
@@ -71,14 +72,14 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - `%` follows a number or `)`; after it only operators and `)` apply. After a result, `^` and `%` continue it and `√` starts anew.
 
 ## API
-`POST /api/calculations {"expression"}` → 200 `{id,expression,result}` (result is a string). 256 characters at most. Accepts `+ - * / ^ √ % ( )` and spaces; division keeps 20 decimal places, or 20 significant digits when the quotient is below 1. Errors: `INCOMPLETE_EXPRESSION`, `UNEXPECTED_TOKEN`, `UNBALANCED_PARENS`, `NESTING_TOO_DEEP` (more than 32 parentheses) (400, with position except incomplete), `INVALID_FIELD` (400), `DIVISION_BY_ZERO`, `NEGATIVE_SQRT`, `UNDEFINED_RESULT`, `RESULT_TOO_LARGE` (422).
-- `^` is right associative and binds before a sign (`-2^2` = -4). Whole powers are exact; results and single powers are limited to 1000 digits; fractional powers and `√` use float64.
+`POST /api/calculations {"expression"}` → 200 `{id,expression,result}` (result is a string). 1100 characters at most (room to continue from the longest result; analytics accepts operator counts up to the same). Accepts `+ - * / ^ √ % ( )` and spaces; division keeps 20 decimal places, or 20 significant digits when the quotient is below 1. Errors: `INCOMPLETE_EXPRESSION`, `UNEXPECTED_TOKEN`, `UNBALANCED_PARENS`, `NESTING_TOO_DEEP` (more than 32 parentheses) (400, with position except incomplete), `INVALID_FIELD` (400), `DIVISION_BY_ZERO`, `NEGATIVE_SQRT`, `UNDEFINED_RESULT`, `RESULT_TOO_LARGE` (422).
+- `^` is right associative and binds before a sign (`-2^2` = -4). Whole powers are exact; results and single powers are limited to 1000 digits; fractional powers and `√` use float64, and answer `RESULT_TOO_LARGE` when a non-zero value falls below float64's normal range (about 2.2e−308). So does a quotient with more than 10,000 decimal places, and any operation whose number passes about 10,000 digits on the way (this bounds the CPU of one request).
 - A bare `b%` right of `+`/`-` is that share of the left side; parenthesised, signed or elsewhere it is b/100.
 
 `POST /api/sessions` (no body) → 201, empty body, cookie `session` (32 hex characters; `HttpOnly; Secure; SameSite=Strict; Path=/`, no Max-Age or Expires). Stored in Redis as `session:{id}` for 30 minutes. Redis down or silent for 2 s: 503 `DEPENDENCY_UNAVAILABLE`. The web app asks once per page load and ignores a failure.
 
 ## Events
-Every successful calculation is appended to the Redis stream `calculations.completed` (`redis-events`, about 10,000 entries): `id, sessionId, expression, result, operators` (JSON name→count)`, at` (RFC 3339). Names: `plus, minus, multiplication, division, power, sqrt, percentage, negation`; a leading `+` and parentheses are not counted. Publishing waits 500 ms at most; a failure is logged, the event is lost and the user still gets the result.
+Every successful calculation is appended to the Redis stream `calculations.completed` (`redis-events`, about 200,000 entries): `id, sessionId, expression, result, operators` (JSON name→count)`, at` (RFC 3339). Names: `plus, minus, multiplication, division, power, sqrt, percentage, negation`; a leading `+` and parentheses are not counted. Publishing waits 500 ms at most; a failure is logged, the event is lost and the user still gets the result.
 
 ## History
 `GET /api/history` (session cookie) → `{"entries":[{id,expression,result,at}]}`, newest first, 50 at most, 30 min TTL restarted by writes and reads. The history service consumes the stream as group `history` (from the first event; XACK after storing; XAUTOCLAIM after 5 s; malformed events dropped; one Lua script dedupes and pushes). Variables: `REDIS_URL` (history), `EVENTS_REDIS_URL`. In the app the History button swaps the keypad for the list; choosing an entry inserts its result after an operator, `√` or `(`, otherwise replaces the expression. Enter activates the history controls.
@@ -86,7 +87,7 @@ Every successful calculation is appended to the Redis stream `calculations.compl
 `DELETE /api/history` → 204, also when empty; the panel's "Clear history" button needs no confirmation and keeps the list if it fails.
 
 ## Analytics
-Postgres tables (created at startup from `services/analytics/migrations/001_init.sql`, under an advisory lock): `calculations` (one row), `operations` (name, count), `processed_calculations` (id, created_at). One transaction per calculation: claim the id, add 1, upsert the operators sorted by name. A repeated id counts nothing. No expression, result or session is stored. `service.ErrInvalid` marks what can never be recorded. The service consumes the stream as group `analytics` (from the first event; XACK after the commit; XAUTOCLAIM after 5 s; invalid events dropped and logged). Variables: `DATABASE_URL`, `EVENTS_REDIS_URL`. Events beyond about 10,000 unread are lost.
+Postgres tables (created at startup from `services/analytics/migrations/001_init.sql`, under an advisory lock): `calculations` (one row), `operations` (name, count), `processed_calculations` (id, created_at). One transaction per calculation: claim the id, add 1, upsert the operators sorted by name. A repeated id counts nothing. No expression, result or session is stored. `service.ErrInvalid` marks what can never be recorded. The service consumes the stream as group `analytics` (from the first event; XACK after the commit; XAUTOCLAIM after 5 s; invalid events dropped and logged). Variables: `DATABASE_URL`, `EVENTS_REDIS_URL`. Events beyond about 200,000 unread are lost.
 
 `GET /api/analytics/summary` → `{totalCalculations, operations:[{name,count}]}` with all eight, most used first, ties by name. `GET /api/analytics/operations/{name}` → `{name,count}`; unknown name 404. Public (no session); database down 503.
 

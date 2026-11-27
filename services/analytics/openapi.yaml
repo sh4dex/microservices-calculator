@@ -7,6 +7,13 @@ paths:
     get:
       summary: Usage totals
       responses:
+        "429":
+          description: Rate limit exceeded, answered by the gateway as plain text
+        "500":
+          description: Unexpected failure (INTERNAL)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "200":
           description: Calculations in total, and all eight operators sorted by count (ties by name)
           content:
@@ -35,6 +42,13 @@ paths:
           required: true
           schema: { $ref: "#/components/schemas/OperatorName" }
       responses:
+        "429":
+          description: Rate limit exceeded, answered by the gateway as plain text
+        "500":
+          description: Unexpected failure (INTERNAL)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "200":
           description: Its count, zero if never used
           content:
@@ -54,6 +68,13 @@ paths:
     get:
       summary: Which services are ready
       responses:
+        "429":
+          description: Rate limit exceeded, answered by the gateway as plain text
+        "500":
+          description: Unexpected failure (INTERNAL)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "200":
           description: Asked together, one second each. 200 also when something is down.
           content:

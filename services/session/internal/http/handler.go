@@ -3,7 +3,6 @@ package http
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -32,7 +31,7 @@ func create(sessions Sessions) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := sessions.Create(c.Request.Context())
 		if err != nil {
-			unavailable(c, err)
+			httpkit.Unavailable(c, err)
 			return
 		}
 		// No Max-Age or Expires: the cookie ends with the browser session.
@@ -56,7 +55,7 @@ func authorize(sessions Sessions) gin.HandlerFunc {
 		live, err := sessions.Refresh(c.Request.Context(), id)
 		switch {
 		case err != nil:
-			unavailable(c, err)
+			httpkit.Unavailable(c, err)
 		case !live:
 			httpkit.WriteError(c, &httpkit.Error{Code: "SESSION_EXPIRED", Message: "Your session has expired"})
 		default:
@@ -64,10 +63,4 @@ func authorize(sessions Sessions) gin.HandlerFunc {
 			c.Status(http.StatusOK)
 		}
 	}
-}
-
-// unavailable reports a store failure. The cause only reaches the log.
-func unavailable(c *gin.Context, cause error) {
-	down := &httpkit.Error{Code: "DEPENDENCY_UNAVAILABLE", Message: "A dependency is unavailable"}
-	httpkit.WriteError(c, fmt.Errorf("%w: %v", down, cause))
 }

@@ -3,6 +3,7 @@ package httpkit
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -88,4 +89,10 @@ func WriteError(c *gin.Context, err error) {
 	}
 	_ = c.Error(err) // picked up by the access log
 	c.AbortWithStatusJSON(status, body)
+}
+
+// Unavailable reports that a dependency failed. The cause only reaches the log.
+func Unavailable(c *gin.Context, cause error) {
+	down := &Error{Code: codeDependencyDown, Message: "A dependency is unavailable"}
+	WriteError(c, fmt.Errorf("%w: %v", down, cause))
 }

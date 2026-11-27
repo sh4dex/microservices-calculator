@@ -2,7 +2,7 @@
 
 Technical assessment by Tomás Orza for Sezzle: a phone-style calculator with a React SPA, Traefik, four Go/Gin services, Redis and Postgres, run with Docker Compose.
 
-> Status: scaffold only. No behaviour is implemented yet; sections marked TODO are unfinished.
+> Status: shared HTTP plumbing only; no service behaviour is implemented yet; sections marked TODO are unfinished.
 
 ## Architecture
 
@@ -33,11 +33,29 @@ TODO: prerequisites and run instructions.
 
 ## API Examples
 
+### Error format
+
+Every service answers errors with the same body (implemented in `libs/httpkit`). `position` appears only when the error points into the input. The `X-Request-ID` header is echoed, or generated when missing or unsafe.
+
+```json
+{"error":{"code":"UNEXPECTED_TOKEN","message":"Unexpected )","position":4},"requestId":"..."}
+```
+
+| Status | Codes |
+|---|---|
+| 400 | `INVALID_JSON`, `INVALID_FIELD`, `UNEXPECTED_TOKEN`, `UNBALANCED_PARENS`, `INCOMPLETE_EXPRESSION` |
+| 401 | `SESSION_EXPIRED` |
+| 404 / 405 | `NOT_FOUND` / `METHOD_NOT_ALLOWED` |
+| 413 / 415 | `PAYLOAD_TOO_LARGE` (1 MB) / `UNSUPPORTED_MEDIA_TYPE` |
+| 422 | `DIVISION_BY_ZERO`, `NEGATIVE_SQRT`, `RESULT_TOO_LARGE` |
+| 500 | `INTERNAL` (no internal detail in the body) |
+| 503 | `DEPENDENCY_UNAVAILABLE` |
+
 TODO: curl examples copied from the running stack.
 
 ## Technical Decisions
 
-These are the agreed design decisions; none is implemented yet.
+These are the agreed design decisions; only the shared error format and middleware are implemented so far.
 
 | Topic | Decision |
 |---|---|

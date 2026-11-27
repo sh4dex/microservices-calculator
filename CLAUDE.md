@@ -26,6 +26,7 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 |---|---|
 | `make test` | Go tests with `-race` in every module, then Vitest. Session store tests need Docker (testcontainers) |
 | `make lint` | gofmt, go vet, ESLint, tsc |
+| `make coverage` | `coverage/go.html` (all Go modules) and `web/coverage/index.html`; CI (`.github/workflows/ci.yml`) runs lint, test, coverage |
 | `HTTP_PORT=18080 make smoke` | Builds and starts the stack, checks health, routes and replica failover; leaves it running |
 | `docker compose down` | Stops the stack |
 | `go test ./internal/domain -run '^$' -fuzz=FuzzEvaluate -fuzztime=60s` (in `services/calculation`) | Fuzzes the parser |
@@ -121,4 +122,5 @@ Public API routes use the `api` chain: 50 req/s per client (burst 100, then 429)
 | S23 analytics queries | Pushed, #24 closed |
 | S24 API docs and status | Pushed, #25 closed |
 | S25 gateway hardening | Pushed, #26 closed |
-| S26 coverage and CI | In progress |
+| S26 coverage and CI | Pushed, #27 closed |
+| S27 README | In progress |

@@ -3,6 +3,53 @@ info:
   title: Analytics Service API
   version: 0.1.0
 paths:
+  /api/analytics/summary:
+    get:
+      summary: Usage totals
+      responses:
+        "200":
+          description: Calculations in total, and all eight operators sorted by count (ties by name)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [totalCalculations, operations]
+                properties:
+                  totalCalculations: { type: integer, minimum: 0 }
+                  operations:
+                    type: array
+                    minItems: 8
+                    maxItems: 8
+                    items: { $ref: "#/components/schemas/Operation" }
+        "503":
+          description: A dependency is unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/analytics/operations/{name}:
+    get:
+      summary: Usage of one operator
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/OperatorName" }
+      responses:
+        "200":
+          description: Its count, zero if never used
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "404":
+          description: No such operator
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: A dependency is unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /healthz:
     get:
       summary: Liveness
@@ -28,6 +75,15 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
 components:
   schemas:
+    OperatorName:
+      type: string
+      enum: [plus, minus, multiplication, division, power, sqrt, percentage, negation]
+    Operation:
+      type: object
+      required: [name, count]
+      properties:
+        name: { $ref: "#/components/schemas/OperatorName" }
+        count: { type: integer, minimum: 0 }
     Status:
       type: object
       required: [status]

@@ -3,14 +3,21 @@ package service_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/sh4dex/microservices-calculator/services/analytics/internal/service"
 )
 
 type fakeStore struct {
-	recorded []service.Calculation
-	err      error
+	recorded     []service.Calculation
+	calculations int64
+	operators    map[string]int64
+	err          error
+}
+
+func (f *fakeStore) Totals(context.Context) (int64, map[string]int64, error) {
+	return f.calculations, f.operators, f.err
 }
 
 func (f *fakeStore) Record(_ context.Context, c service.Calculation) error {
@@ -63,6 +70,63 @@ func TestAnalyticsRecord(t *testing.T) {
 
 		if !errors.Is(err, down) || errors.Is(err, service.ErrInvalid) {
 			t.Errorf("err = %v", err)
+		}
+	})
+}
+
+func TestAnalyticsSummary(t *testing.T) {
+	ctx := context.Background()
+	store := &fakeStore{calculations: 4, operators: map[string]int64{"minus": 3, "sqrt": 5, "plus": 3}}
+	all := []service.Operation{
+		{Name: "sqrt", Count: 5}, {Name: "minus", Count: 3}, {Name: "plus", Count: 3},
+		{Name: "division", Count: 0}, {Name: "multiplication", Count: 0}, {Name: "negation", Count: 0}, {Name: "percentage", Count: 0}, {Name: "power", Count: 0},
+	}
+
+	t.Run("lists all eight operators, most used first and ties by name", func(t *testing.T) {
+		got, err := service.New(store).Summary(ctx)
+
+		if err != nil || got.TotalCalculations != 4 || !slices.Equal(got.Operations, all) {
+			t.Errorf("got %+v, %v", got, err)
+		}
+	})
+
+	t.Run("lists all eight at zero before any calculation", func(t *testing.T) {
+		got, err := service.New(&fakeStore{}).Summary(ctx)
+
+		if err != nil || got.TotalCalculations != 0 || len(got.Operations) != 8 || got.Operations[0] != (service.Operation{Name: "division", Count: 0}) {
+			t.Errorf("got %+v, %v", got, err)
+		}
+	})
+
+	t.Run("answers one operator, used or not", func(t *testing.T) {
+		for name, want := range map[string]int64{"minus": 3, "power": 0} {
+			got, err := service.New(store).Operation(ctx, name)
+
+			if err != nil || got != (service.Operation{Name: name, Count: want}) {
+				t.Errorf("%s: got %+v, %v", name, got, err)
+			}
+		}
+	})
+
+	t.Run("does not know any other operator", func(t *testing.T) {
+		for _, name := range []string{"", "modulo", "Minus", "-"} {
+			_, err := service.New(store).Operation(ctx, name)
+
+			if !errors.Is(err, service.ErrUnknownOperator) {
+				t.Errorf("%q: err = %v", name, err)
+			}
+		}
+	})
+
+	t.Run("reports a failing store", func(t *testing.T) {
+		down := errors.New("down")
+		analytics := service.New(&fakeStore{err: down})
+
+		_, summaryErr := analytics.Summary(ctx)
+		_, operationErr := analytics.Operation(ctx, "plus")
+
+		if !errors.Is(summaryErr, down) || !errors.Is(operationErr, down) {
+			t.Errorf("errors = %v, %v", summaryErr, operationErr)
 		}
 	})
 }

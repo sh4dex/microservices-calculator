@@ -98,6 +98,16 @@ docker compose up -d --wait --wait-timeout 60 analytics >/dev/null 2>&1
 awaits $((before + 5))
 echo "ok: calculations made while analytics was down are counted exactly once"
 
+# The gateway may need a moment to route to the restarted service.
+for attempt in $(seq 20); do
+  summary=$(curl -s -m 3 "$base/api/analytics/summary")
+  grep -q "\"totalCalculations\":$((before + 5))," <<<"$summary" && break
+  [[ $attempt == 20 ]] && fail "summary disagrees with the database: $summary"
+  read -rt 1 <> <(:) || true
+done
+[[ $(status /api/analytics/operations/modulo) == 404 ]] || fail "an unknown operator was found"
+echo "ok: analytics answers the exact totals"
+
 stopped=""
 trap '[[ -z $stopped ]] || docker start "$stopped" >/dev/null' EXIT
 for pair in calculation:/api/calculations/healthz session:/api/sessions/healthz history:/api/history/healthz analytics:/api/analytics/healthz web:/; do

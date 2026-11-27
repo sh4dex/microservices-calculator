@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/sh4dex/microservices-calculator/libs/httpkit"
 	"github.com/sh4dex/microservices-calculator/services/analytics/internal/consumer"
+	api "github.com/sh4dex/microservices-calculator/services/analytics/internal/http"
 	"github.com/sh4dex/microservices-calculator/services/analytics/internal/service"
 	"github.com/sh4dex/microservices-calculator/services/analytics/internal/store"
 )
@@ -78,6 +79,7 @@ func newApp(databaseURL, eventsURL string, logger *slog.Logger) (*application, e
 	router := httpkit.NewRouter(logger)
 	// Only the database is critical: totals can be read while events are down.
 	httpkit.RegisterHealth(router, pool.Ping)
+	api.Register(router, analytics)
 	return &application{
 		handler: router,
 		migrate: func(ctx context.Context) error { return store.Migrate(ctx, pool) },

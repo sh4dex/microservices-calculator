@@ -209,6 +209,28 @@ func TestPostgres(t *testing.T) {
 		assertTotals(t, 1, map[string]int64{})
 	})
 
+	t.Run("reads zero totals from an empty database", func(t *testing.T) {
+		reset(t)
+
+		calculations, operators, err := counts.Totals(ctx)
+
+		if err != nil || calculations != 0 || len(operators) != 0 {
+			t.Errorf("got %d %v %v", calculations, operators, err)
+		}
+	})
+
+	t.Run("reads what was recorded", func(t *testing.T) {
+		reset(t)
+		_ = counts.Record(ctx, service.Calculation{ID: uuid(1), Operators: map[string]int{"minus": 2, "plus": 1}})
+		_ = counts.Record(ctx, service.Calculation{ID: uuid(2)})
+
+		calculations, operators, err := counts.Totals(ctx)
+
+		if err != nil || calculations != 2 || !maps.Equal(operators, map[string]int64{"minus": 2, "plus": 1}) {
+			t.Errorf("got %d %v %v", calculations, operators, err)
+		}
+	})
+
 	t.Run("stores nothing about who calculated", func(t *testing.T) {
 		var columns string
 		err := pool.QueryRow(ctx, `SELECT string_agg(table_name || '.' || column_name, ' ' ORDER BY table_name, column_name)

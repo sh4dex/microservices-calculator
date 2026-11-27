@@ -64,3 +64,27 @@ func (p *Postgres) Record(ctx context.Context, calculation service.Calculation) 
 		return nil
 	})
 }
+
+// Totals reads the counters in one statement, so they belong to the same moment.
+func (p *Postgres) Totals(ctx context.Context) (int64, map[string]int64, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT c.count, o.name, o.count
+		FROM calculations c LEFT JOIN operations o ON true
+		WHERE c.id = 1`)
+	if err != nil {
+		return 0, nil, fmt.Errorf("query totals: %w", err)
+	}
+	var calculations int64
+	var name *string // null while no operator has been used
+	var count *int64
+	operators := map[string]int64{}
+	if _, err := pgx.ForEachRow(rows, []any{&calculations, &name, &count}, func() error {
+		if name != nil {
+			operators[*name] = *count
+		}
+		return nil
+	}); err != nil {
+		return 0, nil, fmt.Errorf("read totals: %w", err)
+	}
+	return calculations, operators, nil
+}

@@ -34,6 +34,9 @@ type Calculation struct {
 type Store interface {
 	// Record counts a calculation exactly once, however often it is offered.
 	Record(ctx context.Context, calculation Calculation) error
+	// Totals returns the number of calculations and the count of every operator
+	// used so far, as of one moment.
+	Totals(ctx context.Context) (calculations int64, operators map[string]int64, err error)
 }
 
 // Analytics counts calculator usage.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/sh4dex/microservices-calculator/services/analytics/internal/service"
 )
@@ -15,6 +16,8 @@ type fakeStore struct {
 	operators    map[string]int64
 	err          error
 }
+
+func (f *fakeStore) Prune(context.Context, time.Duration) (int64, error) { return 0, f.err }
 
 func (f *fakeStore) Totals(context.Context) (int64, map[string]int64, error) {
 	return f.calculations, f.operators, f.err

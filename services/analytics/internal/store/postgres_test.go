@@ -242,3 +242,36 @@ func TestPostgres(t *testing.T) {
 		}
 	})
 }
+
+func TestPostgresPrune(t *testing.T) {
+	pool := startPostgres(t)
+	ctx := context.Background()
+	counts := store.NewPostgres(pool)
+	if err := store.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	for n := range 3 {
+		if err := counts.Record(ctx, service.Calculation{ID: uuid(n), Operators: map[string]int{"plus": 1}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Two of the three markers are made older.
+	for n, age := range map[int]string{0: "8 days", 1: "6 days"} {
+		if _, err := pool.Exec(ctx, "UPDATE processed_calculations SET created_at = now() - $1::interval WHERE id = $2", age, uuid(n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	removed, err := counts.Prune(ctx, 7*24*time.Hour)
+
+	if err != nil || removed != 1 {
+		t.Errorf("removed = %d, %v", removed, err)
+	}
+	var kept string
+	if err := pool.QueryRow(ctx, "SELECT string_agg(right(id::text, 1), '' ORDER BY id) FROM processed_calculations").Scan(&kept); err != nil || kept != "12" {
+		t.Errorf("kept = %q, %v", kept, err)
+	}
+	if calculations, operators, err := counts.Totals(ctx); err != nil || calculations != 3 || operators["plus"] != 3 {
+		t.Errorf("totals changed: %d %v %v", calculations, operators, err)
+	}
+}

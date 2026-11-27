@@ -34,6 +34,7 @@ services:
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=calculator-edge
       - --entrypoints.web.address=:80
+      - --entrypoints.web.http.middlewares=secure@docker
       # Not published: where the gateway balances its own calls to services.
       - --entrypoints.internal.address=:8081
       - --ping=true
@@ -45,6 +46,18 @@ services:
       - traefik.enable=true
       # Retries only requests that got no connection to a replica.
       - traefik.http.middlewares.retry.retry.attempts=3
+      # Per client address: the expected peak of the whole system, with room for a burst.
+      - traefik.http.middlewares.ratelimit.ratelimit.average=50
+      - traefik.http.middlewares.ratelimit.ratelimit.burst=100
+      - traefik.http.middlewares.no-store.headers.customresponseheaders.Cache-Control=no-store
+      # Every public API route.
+      - traefik.http.middlewares.api.chain.middlewares=ratelimit,no-store,retry
+      # Applied to the whole entrypoint above.
+      - traefik.http.middlewares.secure.headers.contenttypenosniff=true
+      - traefik.http.middlewares.secure.headers.framedeny=true
+      - traefik.http.middlewares.secure.headers.referrerpolicy=no-referrer
+      # The web app only; the API documentation page needs its CDN and an inline script.
+      - traefik.http.middlewares.csp.headers.contentsecuritypolicy=default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
       # Asks the session service before a protected route, and overwrites any client X-Session-ID.
       # Back through the gateway, so the check gets the short dial timeout and the retry.
       - traefik.http.middlewares.session-auth.forwardauth.address=http://127.0.0.1:8081/auth
@@ -65,20 +78,20 @@ services:
       - traefik.enable=true
       - traefik.http.routers.calculation.rule=PathPrefix(`/api/calculations`)
       - traefik.http.routers.calculation.entrypoints=web
-      - traefik.http.routers.calculation.middlewares=retry,session-auth
+      - traefik.http.routers.calculation.middlewares=api,session-auth
       - traefik.http.services.calculation.loadbalancer.server.port=8080
       - traefik.http.routers.calculation.service=calculation
       - traefik.http.routers.calculation-health.rule=Path(`/api/calculations/healthz`)
       - traefik.http.routers.calculation-health.entrypoints=web
       # Traefik ranks routers by rule length; health must always win.
       - traefik.http.routers.calculation-health.priority=1000
-      - traefik.http.routers.calculation-health.middlewares=retry,calculation-health
+      - traefik.http.routers.calculation-health.middlewares=api,calculation-health
       - traefik.http.middlewares.calculation-health.replacepath.path=/healthz
       - traefik.http.routers.calculation-health.service=calculation
       - traefik.http.routers.calculation-spec.rule=Path(`/api/calculations/openapi.yaml`)
       - traefik.http.routers.calculation-spec.entrypoints=web
       - traefik.http.routers.calculation-spec.priority=1000
-      - traefik.http.routers.calculation-spec.middlewares=retry,calculation-spec
+      - traefik.http.routers.calculation-spec.middlewares=api,calculation-spec
       - traefik.http.middlewares.calculation-spec.replacepath.path=/openapi.yaml
       - traefik.http.routers.calculation-spec.service=calculation
     networks: [edge, backend]
@@ -97,7 +110,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.session.rule=PathPrefix(`/api/sessions`)
       - traefik.http.routers.session.entrypoints=web
-      - traefik.http.routers.session.middlewares=retry
+      - traefik.http.routers.session.middlewares=api
       - traefik.http.services.session.loadbalancer.server.port=8080
       # Every protected request depends on this service, so an unreachable replica is dropped quickly.
       - traefik.http.services.session.loadbalancer.healthcheck.path=/healthz
@@ -111,13 +124,13 @@ services:
       - traefik.http.routers.session-health.rule=Path(`/api/sessions/healthz`)
       - traefik.http.routers.session-health.entrypoints=web
       - traefik.http.routers.session-health.priority=1000
-      - traefik.http.routers.session-health.middlewares=retry,session-health
+      - traefik.http.routers.session-health.middlewares=api,session-health
       - traefik.http.middlewares.session-health.replacepath.path=/healthz
       - traefik.http.routers.session-health.service=session
       - traefik.http.routers.session-spec.rule=Path(`/api/sessions/openapi.yaml`)
       - traefik.http.routers.session-spec.entrypoints=web
       - traefik.http.routers.session-spec.priority=1000
-      - traefik.http.routers.session-spec.middlewares=retry,session-spec
+      - traefik.http.routers.session-spec.middlewares=api,session-spec
       - traefik.http.middlewares.session-spec.replacepath.path=/openapi.yaml
       - traefik.http.routers.session-spec.service=session
     networks: [edge, backend]
@@ -138,19 +151,19 @@ services:
       - traefik.enable=true
       - traefik.http.routers.history.rule=PathPrefix(`/api/history`)
       - traefik.http.routers.history.entrypoints=web
-      - traefik.http.routers.history.middlewares=retry,session-auth
+      - traefik.http.routers.history.middlewares=api,session-auth
       - traefik.http.services.history.loadbalancer.server.port=8080
       - traefik.http.routers.history.service=history
       - traefik.http.routers.history-health.rule=Path(`/api/history/healthz`)
       - traefik.http.routers.history-health.entrypoints=web
       - traefik.http.routers.history-health.priority=1000
-      - traefik.http.routers.history-health.middlewares=retry,history-health
+      - traefik.http.routers.history-health.middlewares=api,history-health
       - traefik.http.middlewares.history-health.replacepath.path=/healthz
       - traefik.http.routers.history-health.service=history
       - traefik.http.routers.history-spec.rule=Path(`/api/history/openapi.yaml`)
       - traefik.http.routers.history-spec.entrypoints=web
       - traefik.http.routers.history-spec.priority=1000
-      - traefik.http.routers.history-spec.middlewares=retry,history-spec
+      - traefik.http.routers.history-spec.middlewares=api,history-spec
       - traefik.http.middlewares.history-spec.replacepath.path=/openapi.yaml
       - traefik.http.routers.history-spec.service=history
     networks: [edge, backend]
@@ -173,19 +186,19 @@ services:
       - traefik.enable=true
       - traefik.http.routers.analytics.rule=PathPrefix(`/api/analytics`) || PathPrefix(`/api/status`) || PathPrefix(`/docs`)
       - traefik.http.routers.analytics.entrypoints=web
-      - traefik.http.routers.analytics.middlewares=retry
+      - traefik.http.routers.analytics.middlewares=api
       - traefik.http.services.analytics.loadbalancer.server.port=8080
       - traefik.http.routers.analytics.service=analytics
       - traefik.http.routers.analytics-health.rule=Path(`/api/analytics/healthz`)
       - traefik.http.routers.analytics-health.entrypoints=web
       - traefik.http.routers.analytics-health.priority=1000
-      - traefik.http.routers.analytics-health.middlewares=retry,analytics-health
+      - traefik.http.routers.analytics-health.middlewares=api,analytics-health
       - traefik.http.middlewares.analytics-health.replacepath.path=/healthz
       - traefik.http.routers.analytics-health.service=analytics
       - traefik.http.routers.analytics-spec.rule=Path(`/api/analytics/openapi.yaml`)
       - traefik.http.routers.analytics-spec.entrypoints=web
       - traefik.http.routers.analytics-spec.priority=1000
-      - traefik.http.routers.analytics-spec.middlewares=retry,analytics-spec
+      - traefik.http.routers.analytics-spec.middlewares=api,analytics-spec
       - traefik.http.middlewares.analytics-spec.replacepath.path=/openapi.yaml
       - traefik.http.routers.analytics-spec.service=analytics
     networks: [edge, backend]
@@ -204,7 +217,7 @@ services:
       - traefik.enable=true
       - traefik.http.routers.web.rule=PathPrefix(`/`)
       - traefik.http.routers.web.entrypoints=web
-      - traefik.http.routers.web.middlewares=retry
+      - traefik.http.routers.web.middlewares=retry,csp
       - traefik.http.services.web.loadbalancer.server.port=80
     networks: [edge]
 

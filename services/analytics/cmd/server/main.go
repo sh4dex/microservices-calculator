@@ -23,7 +23,10 @@ import (
 	"github.com/sh4dex/microservices-calculator/services/analytics/internal/store"
 )
 
-const migrationTimeout = 30 * time.Second
+const (
+	migrationTimeout = 30 * time.Second
+	pruneInterval    = time.Hour
+)
 
 // application is the service wired to its stores.
 type application struct {
@@ -31,7 +34,9 @@ type application struct {
 	migrate func(context.Context) error
 	// consume counts events until its context is cancelled.
 	consume func(context.Context)
-	close   func()
+	// prune forgets old counted ids until its context is cancelled.
+	prune func(context.Context)
+	close func()
 }
 
 func main() {
@@ -53,6 +58,7 @@ func main() {
 			os.Exit(1)
 		}
 		consuming.Go(func() { app.consume(ctx) })
+		consuming.Go(func() { app.prune(ctx) })
 	}
 	code := httpkit.Main(app.handler, logger)
 	stop()
@@ -93,6 +99,7 @@ func newApp(databaseURL, eventsURL, statusTargets string, logger *slog.Logger) (
 		handler: router,
 		migrate: func(ctx context.Context) error { return store.Migrate(ctx, pool) },
 		consume: consumer.New(events, analytics, logger).Run,
+		prune:   func(ctx context.Context) { analytics.KeepPruning(ctx, pruneInterval, logger) },
 		close: func() {
 			_ = events.Close()
 			pool.Close()

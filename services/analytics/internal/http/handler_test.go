@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/sh4dex/microservices-calculator/libs/httpkit"
@@ -20,6 +21,8 @@ func init() { gin.SetMode(gin.TestMode) }
 type fakeStore struct{ err error }
 
 func (f fakeStore) Record(context.Context, service.Calculation) error { return f.err }
+
+func (f fakeStore) Prune(context.Context, time.Duration) (int64, error) { return 0, f.err }
 
 func (f fakeStore) Totals(context.Context) (int64, map[string]int64, error) {
 	return 2, map[string]int64{"minus": 3}, f.err

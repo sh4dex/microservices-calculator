@@ -118,6 +118,17 @@ docker compose start redis-history >/dev/null 2>&1
 awaits_status '^{"status":"up"'
 echo "ok: the status names a service whose store is down, and its recovery"
 
+headers() { curl -s -m 3 -D - -o /dev/null "$base$1" | tr -d '\r' | tr '[:upper:]' '[:lower:]'; }
+expect_header() { grep -qxF "$2" <<<"$(headers "$1")" || fail "$1 lacks the header: $2"; }
+for path in / /api/analytics/summary /api/calculations /docs; do expect_header "$path" "x-content-type-options: nosniff"; expect_header "$path" "x-frame-options: deny"; done
+expect_header / "cache-control: no-cache"
+asset=$(curl -s -m 3 "$base/" | grep -oE '/assets/[^"]+\.js')
+expect_header "$asset" "cache-control: public, max-age=31536000, immutable"
+[[ $(status /assets/missing.js) == 404 ]] || fail "a missing asset answers the page"
+grep -q "^content-security-policy: default-src 'self'" <<<"$(headers /)" || fail "the web app has no content security policy"
+for path in /api/analytics/summary /api/calculations /api/status; do expect_header "$path" "cache-control: no-store"; done
+echo "ok: security and cache headers are set"
+
 stopped=""
 trap '[[ -z $stopped ]] || docker start "$stopped" >/dev/null' EXIT
 for pair in calculation:/api/calculations/healthz session:/api/sessions/healthz history:/api/history/healthz analytics:/api/analytics/healthz web:/; do
@@ -142,4 +153,13 @@ for pair in calculation:/api/calculations/healthz session:/api/sessions/healthz 
   echo "ok: $service keeps answering with one replica stopped"
 done
 docker compose up -d --wait --wait-timeout 60 >/dev/null 2>&1
+# Last, because it empties the bucket the other checks share.
+read -rt 3 <> <(:) || true
+codes=$(seq 600 | xargs -P 60 -I{} curl -s -m 5 -o /dev/null -w '%{http_code}\n' "$base/api/analytics/healthz")
+grep -qx 429 <<<"$codes" || fail "a burst of 600 requests was not limited"
+grep -qx 200 <<<"$codes" || fail "the whole burst was refused"
+[[ $(status /) == 200 ]] || fail "the web app is rate limited"
+read -rt 3 <> <(:) || true
+[[ $(status /api/analytics/healthz) == 200 ]] || fail "still limited after the burst"
+echo "ok: a burst is rate limited"
 echo "PASS"

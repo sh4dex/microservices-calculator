@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 )
 
 // maxCount is more than the longest expression the calculator accepts can hold.
@@ -37,6 +38,9 @@ type Store interface {
 	// Totals returns the number of calculations and the count of every operator
 	// used so far, as of one moment.
 	Totals(ctx context.Context) (calculations int64, operators map[string]int64, err error)
+	// Prune forgets which calculations were counted longer ago than olderThan,
+	// without changing any count.
+	Prune(ctx context.Context, olderThan time.Duration) (removed int64, err error)
 }
 
 // Analytics counts calculator usage.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -87,4 +88,14 @@ func (p *Postgres) Totals(ctx context.Context) (int64, map[string]int64, error) 
 		return 0, nil, fmt.Errorf("read totals: %w", err)
 	}
 	return calculations, operators, nil
+}
+
+// Prune removes the markers older than olderThan, by the database's clock.
+func (p *Postgres) Prune(ctx context.Context, olderThan time.Duration) (int64, error) {
+	removed, err := p.pool.Exec(ctx,
+		"DELETE FROM processed_calculations WHERE created_at < now() - make_interval(secs => $1)", olderThan.Seconds())
+	if err != nil {
+		return 0, fmt.Errorf("prune: %w", err)
+	}
+	return removed.RowsAffected(), nil
 }

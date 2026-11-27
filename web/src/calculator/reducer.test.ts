@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { fromKeyboard, type CalcKey } from './keys'
 import { initialState, reducer } from './reducer'
 
-/** Presses each character as a keyboard key and returns what is shown. */
-const enter = (typed: string) =>
+/** The state after pressing each character as a keyboard key. */
+const stateAfter = (typed: string) =>
   [...typed].reduce((state, char) => {
     const key = fromKeyboard(char)
     return key === null ? state : reducer(state, key)
-  }, initialState).entry
+  }, initialState)
+
+const enter = (typed: string) => stateAfter(typed).entry
 
 describe('reducer', () => {
   describe('initial state', () => {
@@ -210,6 +212,46 @@ describe('reducer', () => {
     })
   })
 
+  describe('delete', () => {
+    it.each([
+      ['123', '12'],
+      ['5+', '5'],
+      ['5.', '5'],
+      ['.', '0'],
+      ['5-.', '5−0'],
+      ['5', ''],
+      ['-5', '−'],
+      ['-', ''],
+      ['', ''],
+      ['5*-3', '5×(−'],
+      ['5*-', '5×'],
+      ['5*-+', '5×'],
+      ['5*-*', '5×'],
+      ['5*-*-', '5×'],
+      ['5*-3*-', '5×(−3×'],
+    ])('after %j leaves %j', (typed, shown) => {
+      const result = reducer(stateAfter(typed), 'delete')
+
+      expect(result.entry).toBe(shown)
+    })
+
+    it('lets typing continue', () => {
+      const deleted = reducer(stateAfter('5+'), 'delete')
+
+      const result = reducer(deleted, '7')
+
+      expect(result.entry).toBe('57')
+    })
+  })
+
+  describe('clear', () => {
+    it.each(['', '123', '0.', '5+', '5*-', '5*-3+2'])('empties the expression after %j', (typed) => {
+      const result = reducer(stateAfter(typed), 'clear')
+
+      expect(result).toEqual(initialState)
+    })
+  })
+
   describe('other characters', () => {
     it('ignores them', () => {
       const result = enter('a1b e2=')
@@ -231,6 +273,8 @@ describe('fromKeyboard', () => {
       ['*', '×'],
       ['x', '×'],
       ['/', '÷'],
+      ['Backspace', 'delete'],
+      ['Escape', 'clear'],
     ])('maps %j to %j', (key, expected) => {
       const result = fromKeyboard(key)
 
@@ -239,7 +283,7 @@ describe('fromKeyboard', () => {
   })
 
   describe('other keys', () => {
-    it.each(['a', 'e', ' ', 'Enter', 'Shift', 'F5', '10', '', '١'])('returns null for %j', (key) => {
+    it.each(['a', 'e', ' ', 'Enter', 'Shift', 'Delete', 'F5', '10', '', '١'])('returns null for %j', (key) => {
       const result = fromKeyboard(key)
 
       expect(result).toBeNull()

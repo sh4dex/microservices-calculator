@@ -54,12 +54,14 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - Right after a sign (`(−` or a leading `−`): `+` replaces the sign; `×` and `÷` delete it; `−` does not stack.
 - `+`, `×`, `÷` at the start are ignored. A typed `0` counts as a number (`0+`).
 - One point and at most 16 digits per number; `.` without a number gives `0.`; no leading zeros.
-- Not built: `=` (an incomplete expression must show an error), typed parentheses, Backspace, `%`.
+- `⌫`/Backspace removes one character, but a trailing `(−` or `(+` goes as one. `AC`/Esc clears.
+- Not built: `=` (an incomplete expression must show an error), clearing an error with any key (S8), typed parentheses (S7 must revisit the `(−` delete rule), `%`.
 
 ## Status
 | Story | State |
 |---|---|
 | S0 to S3 | Pushed, issues closed |
 | S4 enter a number | Pushed, #5 closed |
-| S5 operators | Implemented, uncommitted, awaiting review, #6 open |
-| S6 Backspace, AC, Esc | Not started; Backspace does nothing yet |
+| S5 operators | Pushed, #6 closed |
+| S6 Backspace, AC, Esc | Pushed, #7 closed |
+| S7 parentheses | In progress |

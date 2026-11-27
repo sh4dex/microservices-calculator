@@ -80,6 +80,32 @@ describe('Calculator', () => {
     })
   })
 
+  describe('editing', () => {
+    it.each([
+      ['the Delete button', 'Delete', '12'],
+      ['the Clear all button', 'Clear all', '0'],
+    ])('applies %s', async (_, name, shown) => {
+      const { user, display } = setup()
+      await user.keyboard('123')
+
+      await user.click(button(name))
+
+      expect(display()).toBe(shown)
+    })
+
+    it.each([
+      ['{Backspace}', '12'],
+      ['{Escape}', '0'],
+    ])('applies the %s key', async (key, shown) => {
+      const { user, display } = setup()
+      await user.keyboard('123')
+
+      await user.keyboard(key)
+
+      expect(display()).toBe(shown)
+    })
+  })
+
   describe('keyboard input', () => {
     it.each([
       ['12.,03', '12.03'],
@@ -107,7 +133,7 @@ describe('Calculator', () => {
     it('ignores letters and other keys', async () => {
       const { user, display } = setup()
 
-      await user.keyboard('abc yz{Tab}{Escape}')
+      await user.keyboard('abc yz{Tab}')
 
       expect(display()).toBe('0')
     })

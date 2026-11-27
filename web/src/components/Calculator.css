@@ -57,6 +57,18 @@ main {
   background: #666;
 }
 
+.key-edit {
+  background: #555;
+}
+
+.key-edit:hover {
+  background: #666;
+}
+
+.key-edit:active {
+  background: #888;
+}
+
 .key-operator {
   background: #b36b00;
 }

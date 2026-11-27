@@ -15,6 +15,11 @@ const OPERATOR = /[+−×÷]$/
 
 export function reducer({ entry }: CalcState, key: CalcKey): CalcState {
   switch (key) {
+    case 'clear':
+      return initialState
+    case 'delete':
+      // "(−" came from one key press, so it goes as one.
+      return { entry: entry.replace(/(\([+−]|.)$/, '') }
     case '−':
       return { entry: minus(entry) }
     case '+':

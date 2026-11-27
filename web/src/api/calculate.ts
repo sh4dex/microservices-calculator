@@ -1,6 +1,8 @@
 export type Outcome = { result: string } | { error: string }
 
 const unavailable: Outcome = { error: 'Service unavailable' }
+// The gateway or a dependency is down: its message would mean nothing to the user.
+const DOWN = [502, 503, 504]
 // "=" is ignored while a request is in flight, so one must never hang.
 const TIMEOUT_MS = 5000
 
@@ -13,6 +15,7 @@ export async function calculate(expression: string): Promise<Outcome> {
       body: JSON.stringify({ expression }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
+    if (DOWN.includes(response.status)) return unavailable
     const body = await response.json()
     if (response.ok) {
       return typeof body?.result === 'string' ? { result: body.result } : unavailable

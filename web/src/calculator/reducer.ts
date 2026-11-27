@@ -45,6 +45,7 @@ export function reducer(state: CalcState, action: CalcKey | Answer): CalcState {
   if (typeof action !== 'string') return answered(state, action)
   if (action === 'clear') return initialState
   if (action === '=') return equals(state)
+  if (state.result !== null) return afterResult(state, state.result, action)
   const entry = next(state, action)
   // A key that changes nothing must not cancel the calculation in flight.
   if (entry === state.entry && state.request) return state
@@ -62,6 +63,16 @@ function equals(state: CalcState): CalcState {
   if (LONE_NUMBER.test(entry)) return state
   const closed = entry + ')'.repeat(openCount(entry))
   return { ...state, error: '', request: { expression: toExpression(closed) } }
+}
+
+// An operator carries on from the result; anything else leaves it behind.
+function afterResult(state: CalcState, result: string, key: Exclude<CalcKey, 'clear' | '='>) {
+  if (key === ')') return state
+  if (key === 'delete') return initialState
+  if (!['+', '−', '×', '÷'].includes(key)) return reducer(initialState, key)
+  const value = result.replace('-', '−')
+  const entry = value.startsWith('−') ? `(${value})` : value
+  return reducer({ ...initialState, entry }, key)
 }
 
 function answered(state: CalcState, answer: Answer): CalcState {

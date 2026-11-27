@@ -229,6 +229,32 @@ describe('Calculator', () => {
       expect(display()).toBe(shown)
     })
 
+    it('continues from the result', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok('-30')))
+      const { user, display } = setup()
+      await user.keyboard('(5-8)*10=')
+      await waitFor(() => expect(display()).toBe('−30'))
+
+      await user.keyboard('+5')
+
+      expect(display()).toBe('(−30)+5')
+      expect(expressionLine()).toBe('')
+    })
+
+    it('keeps the expression while offline and sends it again on equals', async () => {
+      const fetch = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(ok('7'))
+      vi.stubGlobal('fetch', fetch)
+      const { user, display } = setup()
+      await user.keyboard('5+2=')
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Service unavailable'))
+      expect(display()).toBe('5+2')
+
+      await user.keyboard('=')
+
+      await waitFor(() => expect(display()).toBe('7'))
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
+
     it('sends one request for a double equals', async () => {
       const fetch = vi.fn().mockReturnValue(new Promise(() => {}))
       vi.stubGlobal('fetch', fetch)

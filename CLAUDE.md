@@ -60,8 +60,8 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 - `⌫`/Backspace undoes one key press: a `(−` added by a single minus goes as one (the reducer records it in `pairs`). `AC`/Esc clears.
 - `=`/Enter on an expression ending in an operator, sign or `(` shows "Invalid format". The next key clears the message and applies to the kept expression. Enter never clicks the focused button.
 - `=` closes missing `)` and sends the expression; a lone number does nothing. Ignored while in flight or on a result.
-- The result shows below the expression. The next editing key returns to the expression (S13 will chain from the result).
-- Failures show the service's message, or "Service unavailable"; the expression is kept and `=` retries.
+- The result shows below the expression. After it, an operator continues from the result (a negative one in parentheses); a digit, `.` or `(` starts anew; Backspace clears; `)` and `=` do nothing.
+- Failures show the service's message; network errors and 502/503/504 show "Service unavailable". The expression is kept and `=` retries.
 - Not built: `%` (S14).
 
 ## API
@@ -80,4 +80,5 @@ Vertical user stories, acceptance criteria, test-first, pair programming, simple
 | S10 precise API errors | Pushed, #11 closed |
 | S11 division by zero | Pushed, #12 closed |
 | S12 parentheses in the API | Pushed, #13 closed |
-| S13 continue from a result, recover | In progress |
+| S13 continue from a result, recover | Pushed, #14 closed |
+| S14 power, square root, percent | In progress |

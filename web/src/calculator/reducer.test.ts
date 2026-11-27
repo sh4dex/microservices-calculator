@@ -527,14 +527,68 @@ describe('reducer', () => {
 
       expect(result).toBe(answered)
     })
+  })
 
-    it('goes back to the expression on the next key', () => {
-      const { state, request } = sent('5+2')
-      const answered = reducer(state, { request, result: '7' })
+  describe('after a result', () => {
+    const answered = (typed: string, result: string) => {
+      const state = stateAfter(`${typed}=`)
+      return reducer(state, { request: state.request!, result })
+    }
 
-      const result = reducer(answered, '3')
+    it.each<[string, CalcKey, string]>([
+      ['10', '+', '10+'],
+      ['10', '−', '10−'],
+      ['10', '×', '10×'],
+      ['10', '÷', '10÷'],
+      ['0', '+', '0+'],
+      ['-30', '×', '(−30)×'],
+      ['-30', '+', '(−30)+'],
+      ['-30', '−', '(−30)−'],
+    ])('continues from %j on %j', (value, key, shown) => {
+      const result = reducer(answered('5+2', value), key)
 
-      expect(result).toMatchObject({ entry: '5+23', result: null })
+      expect(result).toMatchObject({ entry: shown, result: null, request: null })
+    })
+
+    it('opens a parenthesis for a negative number after continuing', () => {
+      const continued = reducer(answered('5+2', '7'), '×')
+
+      const result = reducer(continued, '−')
+
+      expect(result.entry).toBe('7×(−')
+    })
+
+    it.each<[CalcKey, string]>([
+      ['3', '3'],
+      ['0', '0'],
+      ['.', '0.'],
+      ['(', '('],
+    ])('starts a new expression on %j', (key, shown) => {
+      const result = reducer(answered('5+2', '7'), key)
+
+      expect(result).toMatchObject({ entry: shown, result: null })
+    })
+
+    it.each<CalcKey>(['delete', 'clear'])('clears everything on %j', (key) => {
+      const result = reducer(answered('5+2', '7'), key)
+
+      expect(result).toEqual(initialState)
+    })
+
+    it.each<CalcKey>([')', '='])('keeps the result on %j', (key) => {
+      const state = answered('5+2', '7')
+
+      const result = reducer(state, key)
+
+      expect(result).toBe(state)
+    })
+
+    it('calculates the continued expression', () => {
+      const continued = reducer(reducer(answered('5+2', '-7'), '×'), '2')
+
+      const result = reducer(continued, '=')
+
+      expect(result.request).toEqual({ expression: '(-7)*2' })
     })
   })
 

@@ -53,6 +53,14 @@ describe('calculate', () => {
     expect(outcome).toEqual({ error: 'Service unavailable' })
   })
 
+  it.each([502, 503, 504])('reports the service as unavailable on status %i', async (status) => {
+    respondWith(status, '{"error":{"code":"DEPENDENCY_UNAVAILABLE","message":"A dependency is unavailable"}}')
+
+    const outcome = await calculate('1+2')
+
+    expect(outcome).toEqual({ error: 'Service unavailable' })
+  })
+
   it('reports the service as unavailable when the request fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
 
